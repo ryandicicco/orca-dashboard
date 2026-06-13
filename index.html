@@ -606,6 +606,15 @@ function findCol(headers, patterns) {
 function parseDate(s) {
   if (!s) return null;
   s = s.trim();
+  // ORCA format: "9/29/2025" or "9/29/2025 6:43pm" (MM/DD/YYYY [H:MMam/pm])
+  const orca = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})\s*(am|pm))?$/i);
+  if (orca) {
+    let hr = parseInt(orca[4] || 0), min = parseInt(orca[5] || 0);
+    const ap = (orca[6] || '').toLowerCase();
+    if (ap === 'pm' && hr < 12) hr += 12;
+    if (ap === 'am' && hr === 12) hr = 0;
+    return new Date(parseInt(orca[3]), parseInt(orca[1]) - 1, parseInt(orca[2]), hr, min);
+  }
   let d = new Date(s);
   if (!isNaN(d)) return d;
   // "Jun 10, 2025 8:14 AM"
