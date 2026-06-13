@@ -529,10 +529,10 @@ function toggleLayer(type) {
 //  GEOCODING
 // ═══════════════════════════════════════════════════════
 function loadGeocodeCache() {
-  try { geocodeCache = JSON.parse(localStorage.getItem('td_geo') || '{}'); } catch(e) {}
+  try { geocodeCache = JSON.parse(localStorage.getItem('td_geo_v2') || '{}'); } catch(e) {}
 }
 function saveGeocodeCache() {
-  try { localStorage.setItem('td_geo', JSON.stringify(geocodeCache)); } catch(e) {}
+  try { localStorage.setItem('td_geo_v2', JSON.stringify(geocodeCache)); } catch(e) {}
 }
 
 function extractStop(location) {
@@ -563,8 +563,10 @@ async function geocodeTrips(trips) {
   for (const stop of toFetch) {
     try {
       await new Promise(r => setTimeout(r, 1100)); // Nominatim: 1 req/sec
-      const q = encodeURIComponent(`${stop}, Seattle, Washington, USA`);
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=us`);
+      const q = encodeURIComponent(`${stop}, Washington State, USA`);
+      // viewbox: west, north, east, south covering greater Puget Sound (incl. Bremerton, Everett, Bellevue)
+      const viewbox = '-123.2,48.3,-121.0,46.9';
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=us&viewbox=${viewbox}&bounded=1`);
       const data = await res.json();
       geocodeCache[stop] = data.length ? [parseFloat(data[0].lat), parseFloat(data[0].lon)] : null;
       done++;
