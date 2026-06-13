@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🚌 Transit Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1e293b;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 1px solid #334155;
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 17px; font-weight: 700; color: #00a88f; white-space: nowrap; }
+    .header-meta { font-size: 11px; color: #64748b; }
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+    .btn {
+      padding: 5px 11px; border-radius: 6px; font-size: 12px;
+      cursor: pointer; border: none; font-weight: 500; transition: all 0.15s;
+    }
+    .btn-secondary { background: #334155; color: #e2e8f0; }
+    .btn-secondary:hover { background: #475569; }
+
+    select.btn { appearance: none; padding-right: 24px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2364748b'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
+
+    .toggle-group { display: flex; gap: 5px; }
+    .toggle-btn {
+      padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+      cursor: pointer; border: 2px solid; transition: all 0.15s;
+    }
+    .toggle-btn.orca { border-color: #00a88f; color: #00a88f; background: transparent; }
+    .toggle-btn.orca.active { background: #00a88f; color: white; }
+    .toggle-btn.lime { border-color: #84cc16; color: #84cc16; background: transparent; }
+    .toggle-btn.lime.active { background: #84cc16; color: #0f172a; }
+
+    /* ── Layout ── */
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 260px; background: #1e293b; border-right: 1px solid #334155;
+      display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0;
+    }
+    .sidebar-section { padding: 14px; border-bottom: 1px solid #1e293b80; }
+    .sidebar-section + .sidebar-section { border-top: 1px solid #334155; }
+    .sidebar-label {
+      font-size: 10px; font-weight: 700; color: #475569;
+      text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px;
+    }
+
+    /* KPI cards */
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .kpi-card {
+      background: #0f172a; border-radius: 7px; padding: 9px;
+      border: 1px solid #334155;
+    }
+    .kpi-lbl { font-size: 9px; color: #475569; text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-size: 20px; font-weight: 700; color: #f1f5f9; margin-top: 1px; line-height: 1.1; }
+    .kpi-sub { font-size: 9px; color: #00a88f; margin-top: 2px; }
+
+    /* Upload zones */
+    .upload-zone {
+      border: 2px dashed #334155; border-radius: 7px; padding: 12px;
+      text-align: center; cursor: pointer; transition: all 0.15s;
+      position: relative; margin-bottom: 7px;
+    }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: #00a88f; background: rgba(0,168,143,.05); }
+    .upload-zone.lime:hover, .upload-zone.lime.drag-over { border-color: #84cc16; background: rgba(132,204,22,.05); }
+    .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-zone .uz-icon { font-size: 18px; }
+    .upload-zone .uz-label { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .upload-zone .uz-sub { font-size: 10px; color: #475569; }
+    .upload-status {
+      font-size: 10px; padding: 4px 8px; border-radius: 4px;
+      background: rgba(0,168,143,.1); color: #00a88f; margin-bottom: 5px; display: none;
+    }
+    .upload-status.visible { display: block; }
+    .upload-status.lime { background: rgba(132,204,22,.1); color: #84cc16; }
+
+    /* Date filter */
+    .date-inputs { display: flex; flex-direction: column; gap: 5px; }
+    .date-inputs label { font-size: 10px; color: #64748b; margin-bottom: 1px; display: block; }
+    .date-inputs input {
+      background: #0f172a; border: 1px solid #334155; border-radius: 5px;
+      padding: 5px 8px; color: #e2e8f0; font-size: 11px; width: 100%;
+    }
+
+    /* Agency list */
+    .agency-list { display: flex; flex-direction: column; gap: 5px; max-height: 160px; overflow-y: auto; }
+    .agency-item {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 11px; color: #94a3b8; cursor: pointer; user-select: none;
+    }
+    .agency-item input[type="checkbox"] { accent-color: #00a88f; width: 13px; height: 13px; flex-shrink: 0; }
+    .agency-count {
+      margin-left: auto; font-size: 10px; background: #334155;
+      padding: 1px 5px; border-radius: 8px; color: #64748b; flex-shrink: 0;
+    }
+
+    /* Top routes */
+    .route-bar-item { margin-bottom: 7px; }
+    .route-bar-label { display: flex; justify-content: space-between; margin-bottom: 2px; }
+    .route-name { font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+    .route-count { font-size: 10px; color: #64748b; flex-shrink: 0; }
+    .route-bar-track { height: 3px; background: #0f172a; border-radius: 2px; }
+    .route-bar-fill { height: 100%; background: #00a88f; border-radius: 2px; transition: width 0.3s; }
+
+    /* ── Content ── */
+    .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+    .map-wrap { flex: 1; min-height: 0; position: relative; }
+    #map { width: 100%; height: 100%; }
+
+    .empty-overlay {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: rgba(15,23,42,.92);
+      z-index: 1000; gap: 6px; pointer-events: none;
+    }
+    .empty-overlay.hidden { display: none; }
+    .empty-overlay .eo-icon { font-size: 44px; }
+    .empty-overlay h2 { font-size: 15px; color: #94a3b8; }
+    .empty-overlay p { font-size: 12px; color: #475569; }
+
+    /* Geocoding progress */
+    #geocodeProgress {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; border: 1px solid #334155; border-radius: 20px;
+      padding: 5px 14px; font-size: 11px; color: #00a88f; z-index: 500;
+      display: none; white-space: nowrap;
+    }
+    #geocodeProgress.visible { display: block; }
+
+    /* ── Charts row ── */
+    .charts-row {
+      height: 185px; display: flex; gap: 0;
+      border-top: 1px solid #334155; flex-shrink: 0;
+    }
+    .chart-panel {
+      flex: 1; background: #1e293b; padding: 10px 12px;
+      display: flex; flex-direction: column; min-width: 0;
+      border-right: 1px solid #334155;
+    }
+    .chart-panel:last-child { border-right: none; }
+    .chart-title {
+      font-size: 10px; font-weight: 700; color: #475569;
+      text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; flex-shrink: 0;
+    }
+    .chart-wrap { flex: 1; position: relative; min-height: 0; }
+    .chart-wrap canvas { position: absolute; inset: 0; }
+
+    /* Leaflet popup dark theme */
+    .leaflet-popup-content-wrapper {
+      background: #1e293b !important; border: 1px solid #334155 !important;
+      color: #e2e8f0 !important; border-radius: 8px !important; box-shadow: 0 4px 20px rgba(0,0,0,.5) !important;
+    }
+    .leaflet-popup-tip { background: #1e293b !important; }
+    .popup-title { font-weight: 700; font-size: 12px; margin-bottom: 5px; color: #f1f5f9; }
+    .popup-row { font-size: 11px; color: #64748b; margin-bottom: 2px; }
+    .popup-row span { color: #e2e8f0; font-weight: 500; }
+
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🚌 Transit Dashboard</h1>
+    <div class="header-meta" id="headerMeta">No data loaded — upload a CSV or open via server</div>
+  </div>
+  <div class="toggle-group">
+    <button class="toggle-btn orca active" id="toggleOrca" onclick="toggleLayer('orca')">🚇 ORCA</button>
+    <button class="toggle-btn lime active" id="toggleLime" onclick="toggleLayer('lime')">🛴 Lime</button>
+  </div>
+  <div class="header-right">
+    <select class="btn btn-secondary" id="datePreset" onchange="applyDatePreset(this.value)">
+      <option value="">All time</option>
+      <option value="7">Last 7 days</option>
+      <option value="30">Last 30 days</option>
+      <option value="90">Last 90 days</option>
+      <option value="365">Last year</option>
+    </select>
+    <button class="btn btn-secondary" onclick="clearData()">Clear data</button>
+  </div>
+</header>
+
+<div class="main">
+  <!-- Sidebar -->
+  <div class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Overview</div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-lbl">Total Trips</div>
+          <div class="kpi-val" id="kpiTrips">—</div>
+          <div class="kpi-sub" id="kpiTripsSub"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">Total Spent</div>
+          <div class="kpi-val" id="kpiSpent">—</div>
+          <div class="kpi-sub" id="kpiSpentSub"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">Routes</div>
+          <div class="kpi-val" id="kpiRoutes">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-lbl">Top Agency</div>
+          <div class="kpi-val" id="kpiAgency" style="font-size:13px;margin-top:3px;">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Data Sources</div>
+      <div class="upload-zone" id="orcaZone">
+        <input type="file" accept=".csv" onchange="handleUpload(event,'orca')">
+        <div class="uz-icon">🚇</div>
+        <div class="uz-label">ORCA Card CSV</div>
+        <div class="uz-sub">Drag & drop or click</div>
+      </div>
+      <div class="upload-status" id="orcaStatus"></div>
+
+      <div class="upload-zone lime" id="limeZone">
+        <input type="file" accept=".csv" onchange="handleUpload(event,'lime')">
+        <div class="uz-icon">🛴</div>
+        <div class="uz-label">Lime Rides CSV</div>
+        <div class="uz-sub">Drag & drop or click</div>
+      </div>
+      <div class="upload-status lime" id="limeStatus"></div>
+
+      <div id="serverNote" style="display:none;font-size:10px;color:#00a88f;padding:6px 8px;background:rgba(0,168,143,.08);border-radius:5px;margin-top:4px;">
+        ✓ Auto-loading from local server
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Date Range</div>
+      <div class="date-inputs">
+        <div><label>From</label><input type="date" id="dateFrom" onchange="applyFilters()"></div>
+        <div><label>To</label><input type="date" id="dateTo" onchange="applyFilters()"></div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Agencies</div>
+      <div class="agency-list" id="agencyList">
+        <div style="font-size:11px;color:#475569;">Load data to see agencies</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Top Routes</div>
+      <div id="topRoutes"><div style="font-size:11px;color:#475569;">—</div></div>
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- Map + charts -->
+  <div class="content">
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="empty-overlay" id="emptyOverlay">
+        <div class="eo-icon">🗺️</div>
+        <h2>No transit data loaded</h2>
+        <p>Upload your ORCA or Lime CSV to get started</p>
+      </div>
+      <div id="geocodeProgress">⏳ Geocoding stops…</div>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-panel">
+        <div class="chart-title">Spending by Month</div>
+        <div class="chart-wrap"><canvas id="chartSpend"></canvas></div>
+      </div>
+      <div class="chart-panel">
+        <div class="chart-title">Trips by Agency</div>
+        <div class="chart-wrap"><canvas id="chartAgency"></canvas></div>
+      </div>
+      <div class="chart-panel">
+        <div class="chart-title">Day of Week</div>
+        <div class="chart-wrap"><canvas id="chartDow"></canvas></div>
+      </div>
+      <div class="chart-panel">
+        <div class="chart-title">Mode Breakdown</div>
+        <div class="chart-wrap"><canvas id="chartMode"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div><!-- /main -->
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+let rawOrca = [];
+let rawLime = [];
+let filtOrca = [];
+let filtLime = [];
+let agencyFilters = {};
+let showOrca = true;
+let showLime = true;
+let map, orcaLayer, limeLayer;
+let charts = {};
+let geocodeCache = {};
+
+// ═══════════════════════════════════════════════════════
+//  KNOWN STOP COORDINATES (Sound Transit / KCM)
+// ═══════════════════════════════════════════════════════
+const STOPS = {
+  // 1 Line (Link Light Rail)
+  "angle lake station": [47.4232,-122.2977],
+  "seatac/airport station": [47.4448,-122.2976],
+  "seatac / airport station": [47.4448,-122.2976],
+  "sea-tac/airport station": [47.4448,-122.2976],
+  "tukwila international blvd station": [47.4640,-122.2880],
+  "rainier beach station": [47.5228,-122.2594],
+  "othello station": [47.5370,-122.2597],
+  "columbia city station": [47.5594,-122.2921],
+  "mount baker station": [47.5765,-122.2991],
+  "beacon hill station": [47.5794,-122.3118],
+  "sodo station": [47.5813,-122.3268],
+  "stadium station": [47.5916,-122.3311],
+  "international district/chinatown station": [47.5983,-122.3282],
+  "chinatown/international district station": [47.5983,-122.3282],
+  "pioneer square station": [47.6024,-122.3291],
+  "university street station": [47.6078,-122.3372],
+  "westlake station": [47.6114,-122.3374],
+  "capitol hill station": [47.6198,-122.3200],
+  "u district station": [47.6536,-122.3044],
+  "university district station": [47.6536,-122.3044],
+  "roosevelt station": [47.6804,-122.3183],
+  "northgate station": [47.7060,-122.3189],
+  "shoreline south/148th station": [47.7511,-122.3189],
+  "shoreline north/185th station": [47.7668,-122.3451],
+  "mountlake terrace station": [47.7907,-122.3140],
+  "lynnwood city center station": [47.8207,-122.3148],
+  // 2 Line (East Link)
+  "south bellevue station": [47.5580,-122.1882],
+  "east main station": [47.6058,-122.1895],
+  "bellevue downtown station": [47.6117,-122.2003],
+  "spring district/120th station": [47.6200,-122.1700],
+  "bel-red/130th station": [47.6247,-122.1552],
+  "overlake village station": [47.6312,-122.1438],
+  "redmond technology station": [47.6461,-122.1421],
+  "downtown redmond station": [47.6740,-122.1232],
+  "mercer island station": [47.5709,-122.2222],
+  // Sounder
+  "king street station": [47.5985,-122.3297],
+  "auburn station": [47.3029,-122.2280],
+  "kent station": [47.3830,-122.2355],
+  "sumner station": [47.2032,-122.2388],
+  "puyallup station": [47.1889,-122.2933],
+  "lakewood station": [47.1726,-122.5174],
+  "edmonds station": [47.8117,-122.3837],
+  "mukilteo station": [47.9482,-122.3028],
+  "everett station": [47.9786,-122.1972],
+  // Ferry
+  "seattle ferry terminal": [47.6025,-122.3393],
+  "bremerton ferry terminal": [47.5659,-122.6272],
+  "bainbridge island ferry terminal": [47.6237,-122.5108],
+  "fauntleroy ferry terminal": [47.5239,-122.3898],
+  // Streetcar
+  "westlake hub": [47.6114,-122.3374],
+  "south lake union": [47.6209,-122.3385],
+  // Hubs
+  "bellevue transit center": [47.6107,-122.2004],
+  "redmond transit center": [47.6740,-122.1232],
+  "kirkland transit center": [47.6768,-122.2054],
+  "lynnwood transit center": [47.8207,-122.3148],
+  "federal way transit center": [47.3172,-122.3125],
+  "kent des moines station": [47.3803,-122.2895],
+  "angle lake": [47.4232,-122.2977],
+};
+
+function normStop(s) {
+  return s.toLowerCase().replace(/[^a-z0-9\s\/]/g,'').replace(/\s+/g,' ').trim();
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', async () => {
+  initMap();
+  loadGeocodeCache();
+  loadLocalStorage();
+  setupDragDrop();
+
+  if (window.location.protocol !== 'file:') {
+    document.getElementById('serverNote').style.display = 'block';
+    try {
+      // On GitHub Pages pull from raw GitHub; on localhost use the local server
+      const isGitHub = window.location.hostname.endsWith('github.io');
+      const parts    = window.location.pathname.split('/').filter(Boolean);
+      const ghBase   = isGitHub
+        ? `https://raw.githubusercontent.com/${parts[0]}/${parts[0]}/main/data`
+        : '';
+      const orcaUrl  = isGitHub ? `${ghBase}/orca_trips.csv` : '/data/orca';
+      const limeUrl  = isGitHub ? `${ghBase}/lime_trips.csv` : '/data/lime';
+      const [or, lr] = await Promise.all([
+        fetch(orcaUrl).catch(()=>null),
+        fetch(limeUrl).catch(()=>null)
+      ]);
+      if (or?.ok) { const t = await or.text(); if (t.trim()) await processOrca(t, true); }
+      if (lr?.ok) { const t = await lr.text(); if (t.trim()) await processLime(t, true); }
+    } catch(e) { console.log('Server load skipped:', e); }
+  }
+});
+
+// ═══════════════════════════════════════════════════════
+//  MAP
+// ═══════════════════════════════════════════════════════
+function initMap() {
+  map = L.map('map', { center: [47.608, -122.335], zoom: 12, zoomControl: true });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CartoDB', maxZoom: 19
+  }).addTo(map);
+  orcaLayer = L.layerGroup().addTo(map);
+  limeLayer = L.layerGroup().addTo(map);
+}
+
+function renderMap() {
+  orcaLayer.clearLayers();
+  limeLayer.clearLayers();
+  if (showOrca) renderOrcaMap();
+  if (showLime) renderLimeMap();
+}
+
+function renderOrcaMap() {
+  const byLoc = {};
+  for (const t of filtOrca) {
+    if (!t.lat || !t.lng) continue;
+    const k = `${t.lat.toFixed(5)},${t.lng.toFixed(5)}`;
+    if (!byLoc[k]) byLoc[k] = { lat: t.lat, lng: t.lng, location: t.location, trips: [] };
+    byLoc[k].trips.push(t);
+  }
+  const vals = Object.values(byLoc);
+  const max = Math.max(...vals.map(v=>v.trips.length), 1);
+
+  for (const loc of vals) {
+    const n = loc.trips.length;
+    const r = 5 + (n / max) * 22;
+    const op = 0.45 + (n / max) * 0.55;
+    const circle = L.circleMarker([loc.lat, loc.lng], {
+      radius: r, fillColor: '#00a88f', color: '#00d4b3',
+      weight: 1.5, opacity: 1, fillOpacity: op
+    });
+
+    const agencies = [...new Set(loc.trips.map(t=>t.agency).filter(Boolean))];
+    const routes   = [...new Set(loc.trips.map(t=>t.route).filter(Boolean))];
+    const spent    = loc.trips.reduce((s,t)=>s+t.debit,0);
+
+    circle.bindPopup(`
+      <div class="popup-title">🚇 ${loc.location || 'Unknown stop'}</div>
+      <div class="popup-row">Trips: <span>${n}</span></div>
+      ${spent>0 ? `<div class="popup-row">Spent: <span>$${spent.toFixed(2)}</span></div>` : ''}
+      ${agencies.length ? `<div class="popup-row">Agency: <span>${agencies.join(', ')}</span></div>` : ''}
+      ${routes.length ? `<div class="popup-row">Routes: <span>${routes.slice(0,3).join(', ')}${routes.length>3?'…':''}</span></div>` : ''}
+    `);
+    orcaLayer.addLayer(circle);
+  }
+}
+
+function renderLimeMap() {
+  for (const t of filtLime) {
+    if (!t.startLat || !t.startLng) continue;
+
+    const mkIcon = (size, color, border) => L.divIcon({
+      html: `<div style="width:${size}px;height:${size}px;background:${color};border-radius:50%;border:2px solid ${border};opacity:0.85;"></div>`,
+      className: '', iconSize: [size,size], iconAnchor: [size/2,size/2]
+    });
+
+    const icon = t.vehicleType?.toLowerCase().includes('scooter') ? '🛴' : '🚲';
+    const m = L.marker([t.startLat, t.startLng], { icon: mkIcon(10,'#84cc16','#65a30d') });
+    m.bindPopup(`
+      <div class="popup-title">${icon} Lime ${t.vehicleType || 'Ride'}</div>
+      <div class="popup-row">Date: <span>${t.startDate?.toLocaleDateString()}</span></div>
+      ${t.duration ? `<div class="popup-row">Duration: <span>${Math.round(t.duration)} min</span></div>` : ''}
+      ${t.distance ? `<div class="popup-row">Distance: <span>${t.distance.toFixed(1)} km</span></div>` : ''}
+      ${t.cost ? `<div class="popup-row">Cost: <span>$${t.cost.toFixed(2)}</span></div>` : ''}
+    `);
+    limeLayer.addLayer(m);
+
+    if (t.endLat && t.endLng) {
+      limeLayer.addLayer(L.polyline([[t.startLat,t.startLng],[t.endLat,t.endLng]], {
+        color: '#84cc16', weight: 1.5, opacity: 0.35, dashArray: '4,4'
+      }));
+      limeLayer.addLayer(L.marker([t.endLat,t.endLng], { icon: mkIcon(7,'#65a30d','#84cc16') }));
+    }
+  }
+}
+
+function toggleLayer(type) {
+  if (type === 'orca') {
+    showOrca = !showOrca;
+    document.getElementById('toggleOrca').classList.toggle('active', showOrca);
+    if (showOrca) orcaLayer.addTo(map); else map.removeLayer(orcaLayer);
+  } else {
+    showLime = !showLime;
+    document.getElementById('toggleLime').classList.toggle('active', showLime);
+    if (showLime) limeLayer.addTo(map); else map.removeLayer(limeLayer);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  GEOCODING
+// ═══════════════════════════════════════════════════════
+function loadGeocodeCache() {
+  try { geocodeCache = JSON.parse(localStorage.getItem('td_geo') || '{}'); } catch(e) {}
+}
+function saveGeocodeCache() {
+  try { localStorage.setItem('td_geo', JSON.stringify(geocodeCache)); } catch(e) {}
+}
+
+async function geocodeTrips(trips) {
+  const unique = [...new Set(trips.map(t=>t.location).filter(Boolean))];
+  const toFetch = unique.filter(loc => {
+    const n = normStop(loc);
+    if (STOPS[n]) { geocodeCache[loc] = STOPS[n]; return false; }
+    return geocodeCache[loc] === undefined;
+  });
+
+  if (toFetch.length > 0) {
+    document.getElementById('geocodeProgress').classList.add('visible');
+    let done = 0;
+    for (const loc of toFetch) {
+      try {
+        await new Promise(r => setTimeout(r, 1100)); // Nominatim rate limit
+        const q = encodeURIComponent(`${loc}, Seattle, Washington, USA`);
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=us`);
+        const data = await res.json();
+        geocodeCache[loc] = data.length ? [parseFloat(data[0].lat), parseFloat(data[0].lon)] : null;
+        done++;
+        document.getElementById('geocodeProgress').textContent = `⏳ Geocoding… ${done}/${toFetch.length}`;
+        // Update map progressively
+        applyCoords(trips);
+        renderMap();
+      } catch(e) {
+        geocodeCache[loc] = null;
+      }
+    }
+    saveGeocodeCache();
+    document.getElementById('geocodeProgress').classList.remove('visible');
+  }
+
+  applyCoords(trips);
+}
+
+function applyCoords(trips) {
+  for (const t of trips) {
+    if (!t.location) continue;
+    const coords = geocodeCache[t.location];
+    if (coords) { t.lat = coords[0]; t.lng = coords[1]; }
+    else { t.lat = null; t.lng = null; }
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  CSV PARSING
+// ═══════════════════════════════════════════════════════
+function findCol(headers, patterns) {
+  for (const p of patterns) {
+    const i = headers.findIndex(h => p instanceof RegExp ? p.test(h.toLowerCase()) : h.toLowerCase().includes(p.toLowerCase()));
+    if (i !== -1) return i;
+  }
+  return -1;
+}
+
+function parseDate(s) {
+  if (!s) return null;
+  s = s.trim();
+  let d = new Date(s);
+  if (!isNaN(d)) return d;
+  // "Jun 10, 2025 8:14 AM"
+  const m = s.match(/(\w{3})\w*\s+(\d{1,2}),?\s*(\d{4})(?:[\sT,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?/i);
+  if (m) {
+    const mons = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+    let hr = parseInt(m[4]||0);
+    if (m[7]?.toUpperCase()==='PM' && hr<12) hr+=12;
+    if (m[7]?.toUpperCase()==='AM' && hr===12) hr=0;
+    d = new Date(+m[3], mons[m[1].toLowerCase()], +m[2], hr, +m[5]||0, +m[6]||0);
+    if (!isNaN(d)) return d;
+  }
+  return null;
+}
+
+function parseMoney(s) {
+  if (!s && s !== 0) return 0;
+  return parseFloat(String(s).replace(/[$,\s]/g,'')) || 0;
+}
+
+async function processOrca(text, fromServer=false) {
+  const { data } = Papa.parse(text, { header:true, skipEmptyLines:true });
+  if (!data.length) return;
+
+  const headers = Object.keys(data[0]).map(h=>h.trim());
+  const ci = {
+    date:     findCol(headers, ['date/time','transaction date','date time','datetime','date']),
+    type:     findCol(headers, ['transaction type','type','description']),
+    debit:    findCol(headers, ['debit','amount','fare','cost','charge']),
+    credit:   findCol(headers, ['credit','load','add value']),
+    balance:  findCol(headers, ['balance']),
+    agency:   findCol(headers, ['agency','transit agency','operator']),
+    mode:     findCol(headers, ['mode','vehicle type','transportation mode','service type']),
+    route:    findCol(headers, ['route','line','service','route name']),
+    location: findCol(headers, ['location','stop','station','tap location','boarding location','tap on','from']),
+  };
+
+  const parsed = [];
+  for (const row of data) {
+    const v = Object.values(row).map(x=>(x||'').toString().trim());
+    const date = parseDate(ci.date>=0 ? v[ci.date] : '');
+    if (!date) continue;
+    parsed.push({
+      date,
+      type:     ci.type>=0 ? v[ci.type] : '',
+      debit:    parseMoney(ci.debit>=0 ? v[ci.debit] : ''),
+      credit:   parseMoney(ci.credit>=0 ? v[ci.credit] : ''),
+      balance:  parseMoney(ci.balance>=0 ? v[ci.balance] : ''),
+      agency:   ci.agency>=0 ? v[ci.agency] : '',
+      mode:     ci.mode>=0 ? v[ci.mode] : '',
+      route:    ci.route>=0 ? v[ci.route] : '',
+      location: ci.location>=0 ? v[ci.location] : '',
+      lat: null, lng: null,
+    });
+  }
+
+  await geocodeTrips(parsed);
+
+  rawOrca = parsed;
+  saveLocalStorage();
+  setStatus('orca', `✓ ${parsed.length} ORCA transactions${fromServer?' (auto-loaded)':''}`);
+  applyFilters();
+}
+
+async function processLime(text, fromServer=false) {
+  const { data } = Papa.parse(text, { header:true, skipEmptyLines:true });
+  if (!data.length) return;
+
+  const headers = Object.keys(data[0]).map(h=>h.trim());
+  const ci = {
+    startDate: findCol(headers, ['start date','trip start date','startdate']),
+    startTime: findCol(headers, ['start time','trip start time','starttime']),
+    endDate:   findCol(headers, ['end date','trip end date','enddate']),
+    endTime:   findCol(headers, ['end time','trip end time','endtime']),
+    startLat:  findCol(headers, ['start lat','startlatitude','start_lat','pickup lat','from lat']),
+    startLng:  findCol(headers, ['start lon','start lng','startlongitude','start_lon','pickup lon','from lon']),
+    endLat:    findCol(headers, ['end lat','endlatitude','end_lat','dropoff lat','to lat']),
+    endLng:    findCol(headers, ['end lon','end lng','endlongitude','end_lon','dropoff lon','to lon']),
+    startAddr: findCol(headers, ['start address','start location','pickup address','from address']),
+    endAddr:   findCol(headers, ['end address','end location','dropoff address','to address']),
+    distance:  findCol(headers, ['distance']),
+    duration:  findCol(headers, ['duration','minutes','min','time']),
+    cost:      findCol(headers, ['cost','price','fare','amount','total','charge']),
+    vehicle:   findCol(headers, ['vehicle','type','mode','bike type','scooter type']),
+  };
+
+  const parsed = [];
+  for (const row of data) {
+    const v = Object.values(row).map(x=>(x||'').toString().trim());
+    let ds = ci.startDate>=0 ? v[ci.startDate] : '';
+    let ts = ci.startTime>=0 ? v[ci.startTime] : '';
+    if (ts && !ds.includes('T')) ds = `${ds} ${ts}`;
+    const startDate = parseDate(ds);
+    if (!startDate) continue;
+
+    let de = ci.endDate>=0 ? v[ci.endDate] : '';
+    let te = ci.endTime>=0 ? v[ci.endTime] : '';
+    if (te && !de.includes('T')) de = `${de} ${te}`;
+
+    parsed.push({
+      startDate,
+      endDate:    parseDate(de),
+      startLat:   parseFloat(ci.startLat>=0 ? v[ci.startLat] : '') || null,
+      startLng:   parseFloat(ci.startLng>=0 ? v[ci.startLng] : '') || null,
+      endLat:     parseFloat(ci.endLat>=0 ? v[ci.endLat] : '') || null,
+      endLng:     parseFloat(ci.endLng>=0 ? v[ci.endLng] : '') || null,
+      startAddr:  ci.startAddr>=0 ? v[ci.startAddr] : '',
+      endAddr:    ci.endAddr>=0 ? v[ci.endAddr] : '',
+      distance:   parseFloat(ci.distance>=0 ? v[ci.distance] : '') || 0,
+      duration:   parseFloat(ci.duration>=0 ? v[ci.duration] : '') || 0,
+      cost:       parseMoney(ci.cost>=0 ? v[ci.cost] : ''),
+      vehicleType:ci.vehicle>=0 ? v[ci.vehicle] : '',
+    });
+  }
+
+  rawLime = parsed;
+  saveLocalStorage();
+  setStatus('lime', `✓ ${parsed.length} Lime rides${fromServer?' (auto-loaded)':''}`);
+  applyFilters();
+}
+
+// ═══════════════════════════════════════════════════════
+//  FILTERS + RENDER ORCHESTRATION
+// ═══════════════════════════════════════════════════════
+function applyFilters() {
+  const from = document.getElementById('dateFrom').value ? new Date(document.getElementById('dateFrom').value) : null;
+  const to   = document.getElementById('dateTo').value   ? new Date(document.getElementById('dateTo').value + 'T23:59:59') : null;
+
+  filtOrca = rawOrca.filter(t => {
+    if (from && t.date < from) return false;
+    if (to   && t.date > to)   return false;
+    if (t.agency && agencyFilters[t.agency] === false) return false;
+    return true;
+  });
+  filtLime = rawLime.filter(t => {
+    if (from && t.startDate < from) return false;
+    if (to   && t.startDate > to)   return false;
+    return true;
+  });
+
+  updateSidebar();
+  renderMap();
+  renderCharts();
+  renderKpis();
+
+  const hasData = filtOrca.length || filtLime.length;
+  document.getElementById('emptyOverlay').classList.toggle('hidden', hasData > 0);
+
+  if (rawOrca.length || rawLime.length) {
+    const dates = [...rawOrca.map(t=>t.date), ...rawLime.map(t=>t.startDate)].filter(Boolean);
+    if (dates.length) {
+      const latest = new Date(Math.max(...dates));
+      document.getElementById('headerMeta').textContent =
+        `Last trip: ${latest.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;
+    }
+  }
+}
+
+function applyDatePreset(days) {
+  if (!days) {
+    document.getElementById('dateFrom').value = '';
+    document.getElementById('dateTo').value = '';
+  } else {
+    const to = new Date();
+    const from = new Date(+to - days * 86400000);
+    document.getElementById('dateFrom').value = from.toISOString().slice(0,10);
+    document.getElementById('dateTo').value   = to.toISOString().slice(0,10);
+  }
+  applyFilters();
+}
+
+function updateSidebar() {
+  // Agency list
+  const counts = {};
+  for (const t of rawOrca) if (t.agency) counts[t.agency] = (counts[t.agency]||0)+1;
+  if (rawLime.length) counts['Lime'] = rawLime.length;
+
+  const el = document.getElementById('agencyList');
+  if (!Object.keys(counts).length) {
+    el.innerHTML = '<div style="font-size:11px;color:#475569;">No agencies found</div>';
+  } else {
+    for (const a of Object.keys(counts)) if (agencyFilters[a]===undefined) agencyFilters[a]=true;
+    el.innerHTML = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([a,c])=>`
+      <label class="agency-item">
+        <input type="checkbox" ${agencyFilters[a]!==false?'checked':''} onchange="setAgency('${a.replace(/'/g,"\\'")}',this.checked)">
+        ${a}
+        <span class="agency-count">${c}</span>
+      </label>
+    `).join('');
+  }
+
+  // Top routes
+  const rc = {};
+  for (const t of filtOrca) if (t.route) rc[t.route]=(rc[t.route]||0)+1;
+  const sorted = Object.entries(rc).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const max = sorted[0]?.[1] || 1;
+  document.getElementById('topRoutes').innerHTML = sorted.length
+    ? sorted.map(([r,c])=>`
+        <div class="route-bar-item">
+          <div class="route-bar-label">
+            <span class="route-name">${r}</span>
+            <span class="route-count">${c}</span>
+          </div>
+          <div class="route-bar-track"><div class="route-bar-fill" style="width:${(c/max)*100}%"></div></div>
+        </div>`).join('')
+    : '<div style="font-size:11px;color:#475569;">—</div>';
+}
+
+function setAgency(agency, checked) {
+  agencyFilters[agency] = checked;
+  applyFilters();
+}
+
+// ═══════════════════════════════════════════════════════
+//  KPIs
+// ═══════════════════════════════════════════════════════
+function renderKpis() {
+  const trips = filtOrca.filter(t => t.type?.toLowerCase().includes('trip') || t.debit > 0);
+  const orcaSpent = trips.reduce((s,t)=>s+t.debit, 0);
+  const limeSpent = filtLime.reduce((s,t)=>s+t.cost, 0);
+  const total = trips.length + filtLime.length;
+  const routes = new Set(filtOrca.map(t=>t.route).filter(Boolean)).size;
+  const agencyCounts = {};
+  for (const t of filtOrca) if (t.agency) agencyCounts[t.agency]=(agencyCounts[t.agency]||0)+1;
+  const topA = Object.entries(agencyCounts).sort((a,b)=>b[1]-a[1])[0]?.[0] || '—';
+
+  set('kpiTrips', total || '—');
+  set('kpiTripsSub', filtLime.length ? `${trips.length} ORCA + ${filtLime.length} Lime` : '');
+  set('kpiSpent', total ? `$${(orcaSpent+limeSpent).toFixed(2)}` : '—');
+  set('kpiSpentSub', limeSpent ? `$${orcaSpent.toFixed(0)} + $${limeSpent.toFixed(0)} Lime` : '');
+  set('kpiRoutes', routes || '—');
+  set('kpiAgency', topA.replace('Sound Transit','ST').replace('King County Metro','KCM').replace('King County Metro Transit','KCM'));
+}
+
+function set(id, val) { document.getElementById(id).textContent = val; }
+
+// ═══════════════════════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════════════════════
+const CTIP = {
+  backgroundColor: '#1e293b', borderColor: '#334155', borderWidth: 1,
+  titleColor: '#f1f5f9', bodyColor: '#94a3b8', padding: 8
+};
+const CTICK = { color:'#475569', font:{ size:9 } };
+const CGRID = { color:'#1f2a3c' };
+
+function destroyChart(id) { if(charts[id]){charts[id].destroy();delete charts[id];} }
+
+function renderCharts() {
+  renderSpendChart();
+  renderAgencyChart();
+  renderDowChart();
+  renderModeChart();
+}
+
+function renderSpendChart() {
+  destroyChart('spend');
+  const all = [
+    ...filtOrca.filter(t=>t.debit>0).map(t=>({d:t.date,a:t.debit,type:'orca'})),
+    ...filtLime.filter(t=>t.cost>0).map(t=>({d:t.startDate,a:t.cost,type:'lime'}))
+  ].sort((a,b)=>a.d-b.d);
+  if (!all.length) return;
+
+  const byMo = {}, byMoL = {};
+  for (const {d,a,type} of all) {
+    const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    if (type==='orca') byMo[k]=(byMo[k]||0)+a;
+    else byMoL[k]=(byMoL[k]||0)+a;
+  }
+  const labels = [...new Set([...Object.keys(byMo),...Object.keys(byMoL)])].sort();
+  const fmtLbl = k => { const [y,m]=k.split('-'); return new Date(+y,+m-1).toLocaleDateString('en',{month:'short',year:'2-digit'}); };
+
+  charts.spend = new Chart(document.getElementById('chartSpend'), {
+    type: 'bar',
+    data: {
+      labels: labels.map(fmtLbl),
+      datasets: [
+        { label:'ORCA', data:labels.map(l=>byMo[l]||0),  backgroundColor:'rgba(0,168,143,.7)', borderColor:'#00a88f', borderWidth:1, borderRadius:2 },
+        { label:'Lime', data:labels.map(l=>byMoL[l]||0), backgroundColor:'rgba(132,204,22,.7)', borderColor:'#84cc16', borderWidth:1, borderRadius:2 },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:true,labels:{color:'#475569',font:{size:9},boxWidth:8,padding:6}}, tooltip:{...CTIP,callbacks:{label:c=>' $'+c.raw.toFixed(2)}} },
+      scales:{ x:{ticks:CTICK,grid:CGRID}, y:{ticks:{...CTICK,callback:v=>'$'+v},grid:CGRID} }
+    }
+  });
+}
+
+function renderAgencyChart() {
+  destroyChart('agency');
+  const counts = {};
+  for (const t of filtOrca) if (t.agency) counts[t.agency]=(counts[t.agency]||0)+1;
+  if (filtLime.length) counts['Lime']=filtLime.length;
+  if (!Object.keys(counts).length) return;
+
+  const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,7);
+  const abbr = s => s.replace('Sound Transit','ST').replace('King County Metro Transit','KCM').replace('King County Metro','KCM');
+
+  charts.agency = new Chart(document.getElementById('chartAgency'), {
+    type:'bar',
+    data:{
+      labels:sorted.map(([a])=>abbr(a)),
+      datasets:[{
+        data:sorted.map(([,c])=>c),
+        backgroundColor:sorted.map(([a])=>a==='Lime'?'rgba(132,204,22,.7)':'rgba(0,168,143,.7)'),
+        borderColor:sorted.map(([a])=>a==='Lime'?'#84cc16':'#00a88f'),
+        borderWidth:1, borderRadius:3
+      }]
+    },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:CTIP },
+      scales:{ x:{ticks:CTICK,grid:CGRID}, y:{ticks:CTICK,grid:{display:false}} }
+    }
+  });
+}
+
+function renderDowChart() {
+  destroyChart('dow');
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const oc=new Array(7).fill(0), lc=new Array(7).fill(0);
+  for (const t of filtOrca) oc[t.date.getDay()]++;
+  for (const t of filtLime) lc[t.startDate.getDay()]++;
+
+  charts.dow = new Chart(document.getElementById('chartDow'), {
+    type:'bar',
+    data:{
+      labels:days,
+      datasets:[
+        {label:'ORCA',data:oc,backgroundColor:'rgba(0,168,143,.7)',borderColor:'#00a88f',borderWidth:1,borderRadius:2},
+        {label:'Lime',data:lc,backgroundColor:'rgba(132,204,22,.7)',borderColor:'#84cc16',borderWidth:1,borderRadius:2},
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:true,labels:{color:'#475569',font:{size:9},boxWidth:8,padding:6}}, tooltip:CTIP },
+      scales:{ x:{ticks:CTICK,grid:CGRID}, y:{ticks:CTICK,grid:CGRID} }
+    }
+  });
+}
+
+function renderModeChart() {
+  destroyChart('mode');
+  const counts = {};
+  for (const t of filtOrca) { const m=t.mode||'Unknown'; counts[m]=(counts[m]||0)+1; }
+  const bikes    = filtLime.filter(t=>!t.vehicleType?.toLowerCase().includes('scooter')).length;
+  const scooters = filtLime.filter(t=> t.vehicleType?.toLowerCase().includes('scooter')).length;
+  if (bikes)    counts['Lime Bike']   =(counts['Lime Bike']||0)+bikes;
+  if (scooters) counts['Lime Scooter']=(counts['Lime Scooter']||0)+scooters;
+  if (!Object.keys(counts).length) return;
+
+  const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  const pal = ['#00a88f','#0ea5e9','#8b5cf6','#f59e0b','#ef4444','#84cc16','#ec4899','#14b8a6'];
+
+  charts.mode = new Chart(document.getElementById('chartMode'), {
+    type:'doughnut',
+    data:{
+      labels:sorted.map(([m])=>m),
+      datasets:[{ data:sorted.map(([,c])=>c), backgroundColor:pal.slice(0,sorted.length), borderColor:'#1e293b', borderWidth:2 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ display:true, position:'right', labels:{color:'#64748b',font:{size:9},boxWidth:9,padding:5} },
+        tooltip:CTIP
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  FILE HANDLING
+// ═══════════════════════════════════════════════════════
+function handleUpload(event, type) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async e => {
+    if (type==='orca') await processOrca(e.target.result);
+    else await processLime(e.target.result);
+  };
+  reader.readAsText(file);
+}
+
+function setupDragDrop() {
+  ['orcaZone','limeZone'].forEach((zid,i)=>{
+    const zone = document.getElementById(zid);
+    const type = i===0?'orca':'lime';
+    zone.addEventListener('dragover', e=>{ e.preventDefault(); zone.classList.add('drag-over'); });
+    zone.addEventListener('dragleave', ()=>zone.classList.remove('drag-over'));
+    zone.addEventListener('drop', async e=>{
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async ev => {
+        if (type==='orca') await processOrca(ev.target.result);
+        else await processLime(ev.target.result);
+      };
+      reader.readAsText(file);
+    });
+  });
+}
+
+function setStatus(type, msg) {
+  const el = document.getElementById(type+'Status');
+  el.textContent = msg;
+  el.classList.add('visible');
+}
+
+// ═══════════════════════════════════════════════════════
+//  LOCAL STORAGE PERSISTENCE
+// ═══════════════════════════════════════════════════════
+const LS_ORCA = 'td_orca', LS_LIME = 'td_lime';
+const MAX_LS = 4.5 * 1024 * 1024;
+
+function saveLocalStorage() {
+  try {
+    const orcaSer = JSON.stringify(rawOrca.map(t=>({...t,date:t.date?.toISOString()})));
+    const limeSer = JSON.stringify(rawLime.map(t=>({...t,startDate:t.startDate?.toISOString(),endDate:t.endDate?.toISOString()})));
+    if (orcaSer.length < MAX_LS) localStorage.setItem(LS_ORCA, orcaSer);
+    if (limeSer.length < MAX_LS) localStorage.setItem(LS_LIME, limeSer);
+  } catch(e) { console.warn('localStorage save failed:', e); }
+}
+
+function loadLocalStorage() {
+  try {
+    const od = localStorage.getItem(LS_ORCA);
+    if (od) {
+      rawOrca = JSON.parse(od).map(t=>({...t,date:t.date?new Date(t.date):null}));
+      if (rawOrca.length) setStatus('orca',`✓ ${rawOrca.length} ORCA transactions (cached)`);
+    }
+    const ld = localStorage.getItem(LS_LIME);
+    if (ld) {
+      rawLime = JSON.parse(ld).map(t=>({...t,startDate:t.startDate?new Date(t.startDate):null,endDate:t.endDate?new Date(t.endDate):null}));
+      if (rawLime.length) setStatus('lime',`✓ ${rawLime.length} Lime rides (cached)`);
+    }
+    if (rawOrca.length || rawLime.length) applyFilters();
+  } catch(e) { console.warn('localStorage load failed:', e); }
+}
+
+function clearData() {
+  rawOrca=[]; rawLime=[]; filtOrca=[]; filtLime=[];
+  localStorage.removeItem(LS_ORCA); localStorage.removeItem(LS_LIME);
+  document.getElementById('orcaStatus').classList.remove('visible');
+  document.getElementById('limeStatus').classList.remove('visible');
+  document.getElementById('headerMeta').textContent = 'No data loaded';
+  applyFilters();
+}
+</script>
+</body>
+</html>
