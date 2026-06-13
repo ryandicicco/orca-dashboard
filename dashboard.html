@@ -412,9 +412,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     try {
       // On GitHub Pages pull from raw GitHub; on localhost use the local server
       const isGitHub = window.location.hostname.endsWith('github.io');
+      const ghUser   = window.location.hostname.replace('.github.io', '');
       const parts    = window.location.pathname.split('/').filter(Boolean);
+      const ghRepo   = parts[0];
       const ghBase   = isGitHub
-        ? `https://raw.githubusercontent.com/${parts[0]}/${parts[0]}/main/data`
+        ? `https://raw.githubusercontent.com/${ghUser}/${ghRepo}/main/data`
         : '';
       const orcaUrl  = isGitHub ? `${ghBase}/orca_trips.csv` : '/data/orca';
       const limeUrl  = isGitHub ? `${ghBase}/lime_trips.csv` : '/data/lime';
