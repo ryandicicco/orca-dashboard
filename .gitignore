@@ -25,3 +25,4 @@ data/lime_trips_*.csv
 # Python
 __pycache__/
 *.pyc
+data/orca_trips.csv

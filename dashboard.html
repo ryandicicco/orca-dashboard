@@ -535,49 +535,63 @@ function saveGeocodeCache() {
   try { localStorage.setItem('td_geo', JSON.stringify(geocodeCache)); } catch(e) {}
 }
 
+function extractStop(location) {
+  // ORCA locations look like: "Line: 10 Capitol Hill, Stop: Pike St & 4th Ave"
+  // Extract just the stop part for geocoding — much more accurate
+  if (!location) return location;
+  const stopMatch = location.match(/Stop:\s*(.+)/i);
+  if (stopMatch) return stopMatch[1].trim();
+  // Station names (Link, Sounder, etc.) — strip "Line: X," prefix
+  const stationMatch = location.match(/Station:\s*(.+)/i);
+  if (stationMatch) return stationMatch[1].trim();
+  return location;
+}
+
 async function geocodeTrips(trips) {
-  const unique = [...new Set(trips.map(t=>t.location).filter(Boolean))];
-  const toFetch = unique.filter(loc => {
-    const n = normStop(loc);
-    if (STOPS[n]) { geocodeCache[loc] = STOPS[n]; return false; }
-    return geocodeCache[loc] === undefined;
+  // Use the extracted stop name as the geocoding key
+  const unique = [...new Set(trips.map(t => extractStop(t.location)).filter(Boolean))];
+  const toFetch = unique.filter(stop => {
+    const n = normStop(stop);
+    if (STOPS[n]) { geocodeCache[stop] = STOPS[n]; return false; }
+    return geocodeCache[stop] === undefined;
   });
 
-  if (toFetch.length > 0) {
-    document.getElementById('geocodeProgress').classList.add('visible');
-    let done = 0;
-    for (const loc of toFetch) {
-      try {
-        await new Promise(r => setTimeout(r, 1100)); // Nominatim rate limit
-        const q = encodeURIComponent(`${loc}, Seattle, Washington, USA`);
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=us`);
-        const data = await res.json();
-        geocodeCache[loc] = data.length ? [parseFloat(data[0].lat), parseFloat(data[0].lon)] : null;
-        done++;
-        document.getElementById('geocodeProgress').textContent = `⏳ Geocoding… ${done}/${toFetch.length}`;
-        // Update map progressively
-        applyCoords(trips);
-        renderMap();
-      } catch(e) {
-        geocodeCache[loc] = null;
-      }
-    }
-    saveGeocodeCache();
-    document.getElementById('geocodeProgress').classList.remove('visible');
-  }
+  if (toFetch.length === 0) { applyCoords(trips); return; }
 
+  document.getElementById('geocodeProgress').classList.add('visible');
+  let done = 0;
+  for (const stop of toFetch) {
+    try {
+      await new Promise(r => setTimeout(r, 1100)); // Nominatim: 1 req/sec
+      const q = encodeURIComponent(`${stop}, Seattle, Washington, USA`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1&countrycodes=us`);
+      const data = await res.json();
+      geocodeCache[stop] = data.length ? [parseFloat(data[0].lat), parseFloat(data[0].lon)] : null;
+      done++;
+      document.getElementById('geocodeProgress').textContent = `⏳ Geocoding stops… ${done}/${toFetch.length}`;
+      applyCoords(trips);
+      renderMap();
+    } catch(e) {
+      geocodeCache[stop] = null;
+    }
+  }
+  saveGeocodeCache();
+  document.getElementById('geocodeProgress').classList.remove('visible');
   applyCoords(trips);
 }
 
 function applyCoords(trips) {
   for (const t of trips) {
-    if (!t.location) continue;
-    const coords = geocodeCache[t.location];
+    const stop = extractStop(t.location);
+    if (!stop) continue;
+    const coords = geocodeCache[stop] ?? geocodeCache[normStop(stop)] ?? null;
     if (coords) { t.lat = coords[0]; t.lng = coords[1]; }
     else { t.lat = null; t.lng = null; }
   }
 }
 
+function applyCoords(trips) {
+  for (const t of trips) {
 // ═══════════════════════════════════════════════════════
 //  CSV PARSING
 // ═══════════════════════════════════════════════════════
@@ -619,8 +633,9 @@ async function processOrca(text, fromServer=false) {
   const headers = Object.keys(data[0]).map(h=>h.trim());
   const ci = {
     date:     findCol(headers, ['date/time','transaction date','date time','datetime','date']),
-    type:     findCol(headers, ['transaction type','type','description']),
-    debit:    findCol(headers, ['debit','amount','fare','cost','charge']),
+    time:     findCol(headers, ['time']),
+    type:     findCol(headers, ['activity','transaction type','type','description']),
+    amount:   findCol(headers, ['+/-','amount','debit','fare','cost','charge']),
     credit:   findCol(headers, ['credit','load','add value']),
     balance:  findCol(headers, ['balance']),
     agency:   findCol(headers, ['agency','transit agency','operator']),
@@ -632,13 +647,19 @@ async function processOrca(text, fromServer=false) {
   const parsed = [];
   for (const row of data) {
     const v = Object.values(row).map(x=>(x||'').toString().trim());
-    const date = parseDate(ci.date>=0 ? v[ci.date] : '');
+    // Combine Date + Time columns if they're separate (ORCA exports them separately)
+    let dateStr = ci.date>=0 ? v[ci.date] : '';
+    if (ci.time>=0 && v[ci.time]) dateStr += ' ' + v[ci.time];
+    const date = parseDate(dateStr);
     if (!date) continue;
+
+    const amtRaw = ci.amount>=0 ? v[ci.amount] : '';
+    const amt    = parseMoney(amtRaw);
     parsed.push({
       date,
       type:     ci.type>=0 ? v[ci.type] : '',
-      debit:    parseMoney(ci.debit>=0 ? v[ci.debit] : ''),
-      credit:   parseMoney(ci.credit>=0 ? v[ci.credit] : ''),
+      debit:    amt < 0 ? Math.abs(amt) : (amtRaw.startsWith('-') ? Math.abs(amt) : 0),
+      credit:   amt > 0 ? amt : (ci.credit>=0 ? parseMoney(v[ci.credit]) : 0),
       balance:  parseMoney(ci.balance>=0 ? v[ci.balance] : ''),
       agency:   ci.agency>=0 ? v[ci.agency] : '',
       mode:     ci.mode>=0 ? v[ci.mode] : '',
@@ -648,12 +669,18 @@ async function processOrca(text, fromServer=false) {
     });
   }
 
-  await geocodeTrips(parsed);
-
+  // Show charts/stats immediately — don't wait for geocoding
   rawOrca = parsed;
   saveLocalStorage();
   setStatus('orca', `✓ ${parsed.length} ORCA transactions${fromServer?' (auto-loaded)':''}`);
   applyFilters();
+
+  // Geocode in background; map fills in progressively as results arrive
+  geocodeTrips(parsed).then(() => {
+    applyCoords(parsed);
+    renderMap();
+    saveGeocodeCache();
+  });
 }
 
 async function processLime(text, fromServer=false) {
