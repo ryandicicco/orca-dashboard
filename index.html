@@ -372,54 +372,95 @@ let geocodeCache = {};
 //  KNOWN STOP COORDINATES (Sound Transit / KCM)
 // ═══════════════════════════════════════════════════════
 const STOPS = {
-  // 1 Line (Link Light Rail)
-  "angle lake station": [47.4232,-122.2977],
+  // ── Link Light Rail (OSM-sourced coordinates) ─────────────
+  "angle lake station": [47.4223,-122.2978],
+  "angle lake": [47.4223,-122.2978],
   "seatac/airport station": [47.4448,-122.2976],
   "seatac / airport station": [47.4448,-122.2976],
   "sea-tac/airport station": [47.4448,-122.2976],
-  "tukwila international blvd station": [47.4640,-122.2880],
+  "tukwila international blvd station": [47.4602,-122.2404],
+  "tukwila international blvd": [47.4602,-122.2404],
   "rainier beach station": [47.5228,-122.2594],
   "othello station": [47.5370,-122.2597],
   "columbia city station": [47.5594,-122.2921],
   "mount baker station": [47.5765,-122.2991],
-  "beacon hill station": [47.5794,-122.3118],
+  "beacon hill station": [47.5793,-122.3118],
+  "beacon hill": [47.5793,-122.3118],
   "sodo station": [47.5813,-122.3268],
   "stadium station": [47.5916,-122.3311],
-  "international district/chinatown station": [47.5983,-122.3282],
-  "chinatown/international district station": [47.5983,-122.3282],
-  "pioneer square station": [47.6024,-122.3291],
-  "university street station": [47.6078,-122.3372],
-  "westlake station": [47.6114,-122.3374],
-  "capitol hill station": [47.6198,-122.3200],
-  "u district station": [47.6536,-122.3044],
-  "university district station": [47.6536,-122.3044],
-  "roosevelt station": [47.6804,-122.3183],
-  "northgate station": [47.7060,-122.3189],
-  "shoreline south/148th station": [47.7511,-122.3189],
-  "shoreline north/185th station": [47.7668,-122.3451],
-  "mountlake terrace station": [47.7907,-122.3140],
-  "lynnwood city center station": [47.8207,-122.3148],
+  "international district/chinatown station": [47.5983,-122.3280],
+  "intl dist/chinatown station": [47.5983,-122.3280],
+  "intl dist / chinatown station": [47.5983,-122.3280],
+  "chinatown/international district station": [47.5983,-122.3280],
+  "pioneer square station": [47.6027,-122.3314],
+  "pioneer square": [47.6027,-122.3314],
+  "symphony station": [47.6077,-122.3359],
+  "symphony": [47.6077,-122.3359],
+  "university street station": [47.6077,-122.3359],
+  "westlake station": [47.6118,-122.3362],
+  "westlake": [47.6118,-122.3362],
+  "capitol hill station": [47.6192,-122.3202],
+  "capitol hill": [47.6192,-122.3202],
+  "university of washington station": [47.6499,-122.3038],
+  "u district station": [47.6605,-122.3141],
+  "university district station": [47.6605,-122.3141],
+  "u district": [47.6605,-122.3141],
+  "roosevelt station": [47.6766,-122.3160],
+  "roosevelt": [47.6766,-122.3160],
+  "northgate station": [47.7030,-122.3283],
+  "northgate": [47.7030,-122.3283],
+  "shoreline south/148th station": [47.7361,-122.3252],
+  "shoreline north/185th station": [47.7641,-122.3229],
+  "mountlake terrace station": [47.7850,-122.3148],
+  "lynnwood city center station": [47.8156,-122.2949],
+  "federal way downtown station": [47.3159,-122.3039],
+  "federal way downtown": [47.3159,-122.3039],
+  "star lake station": [47.3595,-122.2973],
+  "kent des moines station": [47.3895,-122.2944],
   // 2 Line (East Link)
-  "south bellevue station": [47.5580,-122.1882],
-  "east main station": [47.6058,-122.1895],
-  "bellevue downtown station": [47.6117,-122.2003],
-  "spring district/120th station": [47.6200,-122.1700],
-  "bel-red/130th station": [47.6247,-122.1552],
-  "overlake village station": [47.6312,-122.1438],
-  "redmond technology station": [47.6461,-122.1421],
-  "downtown redmond station": [47.6740,-122.1232],
   "mercer island station": [47.5709,-122.2222],
-  // Sounder
+  "mercer island": [47.5709,-122.2222],
+  "south bellevue station": [47.5866,-122.1904],
+  "south bellevue": [47.5866,-122.1904],
+  "east main station": [47.6058,-122.1895],
+  "bellevue downtown station": [47.6152,-122.1919],
+  "bellevue downtown": [47.6152,-122.1919],
+  "spring district/120th station": [47.6238,-122.1785],
+  "spring district": [47.6238,-122.1785],
+  "bel-red/130th station": [47.6245,-122.1657],
+  "wilburton station": [47.6180,-122.1838],
+  "overlake village station": [47.6363,-122.1389],
+  "overlake village": [47.6363,-122.1389],
+  "redmond technology station": [47.6448,-122.1336],
+  "redmond technology": [47.6448,-122.1336],
+  "marymoor village station": [47.6673,-122.1096],
+  "marymoor village": [47.6673,-122.1096],
+  "downtown redmond station": [47.6740,-122.1232],
+  // ── Sounder ───────────────────────────────────────────────
   "king street station": [47.5985,-122.3297],
   "auburn station": [47.3029,-122.2280],
   "kent station": [47.3830,-122.2355],
   "sumner station": [47.2032,-122.2388],
   "puyallup station": [47.1889,-122.2933],
   "lakewood station": [47.1726,-122.5174],
-  "edmonds station": [47.8117,-122.3837],
+  "edmonds station": [47.8111,-122.3843],
   "mukilteo station": [47.9482,-122.3028],
-  "everett station": [47.9786,-122.1972],
-  // Ferry terminals — WSF (many naming variations in ORCA data)
+  "everett station": [47.9755,-122.1977],
+  // ── WSF routes (ORCA stop = "WSF"; extractStop returns line name) ──
+  "seattle - bremerton": [47.5659,-122.6272],
+  "seattle - bainbridge island": [47.6237,-122.5108],
+  "edmonds - kingston": [47.7958,-122.4960],
+  "mukilteo - clinton": [47.9759,-122.3522],
+  "fauntleroy - vashon - southworth": [47.5239,-122.3898],
+  "point defiance - steilacoom": [47.1718,-122.6010],
+  // ── Kitsap Transit fast ferries (no Stop: field) ──────────
+  "bremerton-seattle fast ferry": [47.5659,-122.6274],
+  "seattle-bremerton fast ferry": [47.5659,-122.6274],
+  "southworth-seattle fast ferry": [47.5116,-122.5025],
+  "seattle-southworth fast ferry": [47.5116,-122.5025],
+  "bremerton-port orchard foot ferry": [47.5649,-122.6274],
+  "port orchard-bremerton foot ferry": [47.5354,-122.6379],
+  // ── WSF ferry terminals ────────────────────────────────────
   "seattle ferry terminal": [47.6025,-122.3393],
   "seattle/colman dock": [47.6025,-122.3393],
   "colman dock": [47.6025,-122.3393],
@@ -435,8 +476,8 @@ const STOPS = {
   "kingston ferry terminal": [47.7958,-122.4960],
   "kingston terminal": [47.7958,-122.4960],
   "kingston": [47.7958,-122.4960],
-  "edmonds ferry terminal": [47.8098,-122.3873],
-  "edmonds terminal": [47.8098,-122.3873],
+  "edmonds ferry terminal": [47.8111,-122.3843],
+  "edmonds terminal": [47.8111,-122.3843],
   "fauntleroy ferry terminal": [47.5239,-122.3898],
   "fauntleroy terminal": [47.5239,-122.3898],
   "fauntleroy": [47.5239,-122.3898],
@@ -451,17 +492,14 @@ const STOPS = {
   "mukilteo terminal": [47.9489,-122.3044],
   "clinton ferry terminal": [47.9759,-122.3522],
   "clinton terminal": [47.9759,-122.3522],
-  // Streetcar
-  "westlake hub": [47.6114,-122.3374],
+  // ── Streetcar & hubs ──────────────────────────────────────
+  "westlake hub": [47.6118,-122.3362],
   "south lake union": [47.6209,-122.3385],
-  // Hubs
-  "bellevue transit center": [47.6107,-122.2004],
+  "bellevue transit center": [47.6152,-122.1919],
   "redmond transit center": [47.6740,-122.1232],
   "kirkland transit center": [47.6768,-122.2054],
-  "lynnwood transit center": [47.8207,-122.3148],
-  "federal way transit center": [47.3172,-122.3125],
-  "kent des moines station": [47.3803,-122.2895],
-  "angle lake": [47.4232,-122.2977],
+  "lynnwood transit center": [47.8156,-122.2949],
+  "federal way transit center": [47.3159,-122.3039],
 };
 
 function normStop(s) {
@@ -644,22 +682,31 @@ function toggleLayer(type) {
 //  GEOCODING
 // ═══════════════════════════════════════════════════════
 function loadGeocodeCache() {
-  try { geocodeCache = JSON.parse(localStorage.getItem('td_geo_v2') || '{}'); } catch(e) {}
+  try { geocodeCache = JSON.parse(localStorage.getItem('td_geo_v4') || '{}'); } catch(e) {}
 }
 function saveGeocodeCache() {
-  try { localStorage.setItem('td_geo_v2', JSON.stringify(geocodeCache)); } catch(e) {}
+  try { localStorage.setItem('td_geo_v4', JSON.stringify(geocodeCache)); } catch(e) {}
 }
 
 function extractStop(location) {
   // ORCA locations look like: "Line: 10 Capitol Hill, Stop: Pike St & 4th Ave"
   // Extract just the stop part for geocoding — much more accurate
   if (!location) return location;
+
+  // Extract line name (before comma or end)
+  const lineMatch = location.match(/^Line:\s*(.+?)(?:,\s*Stop:|$)/i);
+  const line = lineMatch ? lineMatch[1].trim() : '';
+
   const stopMatch = location.match(/Stop:\s*(.+)/i);
-  if (stopMatch) return stopMatch[1].trim();
-  // Station names (Link, Sounder, etc.) — strip "Line: X," prefix
-  const stationMatch = location.match(/Station:\s*(.+)/i);
-  if (stationMatch) return stationMatch[1].trim();
-  return location;
+  const stop = stopMatch ? stopMatch[1].trim() : '';
+
+  // WSF stop is always generic "WSF" — use the route name instead (e.g. "Seattle - Bremerton")
+  if (/^wsf$/i.test(stop)) return line;
+
+  if (stop) return stop;
+
+  // No Stop: field — strip "Line:" prefix and return line name for geocoding
+  return line || location;
 }
 
 async function geocodeTrips(trips) {
