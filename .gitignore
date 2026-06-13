@@ -1,6 +1,11 @@
 # Secrets
 .env
 
+# Backups and macOS junk
+*.bak
+*.bak[0-9]
+.DS_Store
+
 # Browser automation state
 data/browser_profile/
 data/session_cookies.json
