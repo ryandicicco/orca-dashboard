@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""
+fetch_orca.py — Automatically downloads your ORCA transaction history CSV from myorca.com.
+
+First run: opens a browser, fills your credentials, waits for you to check the
+reCAPTCHA, then saves your session so future runs are fully headless (no CAPTCHA).
+
+Usage:
+    python fetch_orca.py           # headless after first run
+    python fetch_orca.py --login   # force a fresh login (e.g. if session expires)
+"""
+
+import asyncio
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from datetime import datetime
+
+try:
+    from playwright.async_api import async_playwright, TimeoutError as PWTimeout
+except ImportError:
+    print("❌  Playwright not installed. Run:\n    pip install playwright\n    playwright install chromium")
+    sys.exit(1)
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).parent / ".env")
+except ImportError:
+    pass
+
+# ── Config ────────────────────────────────────────────────────────────────────
+SCRIPT_DIR  = Path(__file__).parent
+DATA_DIR    = SCRIPT_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
+
+COOKIE_FILE = DATA_DIR / "session.json"
+LOG_FILE    = DATA_DIR / "fetch.log"
+
+EMAIL    = os.environ.get("ORCA_EMAIL", "")
+PASSWORD = os.environ.get("ORCA_PASSWORD", "")
+
+def log(msg: str):
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] {msg}"
+    print(line)
+    with open(LOG_FILE, "a") as f:
+        f.write(line + "\n")
+
+# ── Cookie persistence ────────────────────────────────────────────────────────
+async def save_session(context):
+    cookies = await context.cookies()
+    COOKIE_FILE.write_text(json.dumps(cookies, indent=2))
+    log(f"  ✓ Session saved — future runs will skip login entirely")
+
+async def load_session(context) -> bool:
+    if not COOKIE_FILE.exists():
+        return False
+    try:
+        cookies = json.loads(COOKIE_FILE.read_text())
+        await context.add_cookies(cookies)
+        log("  → Loaded saved session cookies")
+        return True
+    except Exception as e:
+        log(f"  ⚠️  Could not load session: {e}")
+        return False
+
+async def check_logged_in(page) -> bool:
+    try:
+        await page.goto("https://www.myorca.com/customeraccount/my-cards/",
+                        wait_until="domcontentloaded", timeout=15000)
+        return "sign-in" not in page.url and "login" not in page.url.lower()
+    except Exception:
+        return False
+
+# ── Login ─────────────────────────────────────────────────────────────────────
+async def login(page, context, headless: bool):
+    if not EMAIL or not PASSWORD:
+        log("❌  Set ORCA_EMAIL and ORCA_PASSWORD in .env")
+        sys.exit(1)
+
+    log("  → Navigating to sign-in page…")
+    await page.goto("https://www.myorca.com/customeraccount/sign-in/",
+                    wait_until="domcontentloaded", timeout=20000)
+
+    # Fill by placeholder (we know these from the page's actual HTML)
+    filled = False
+    for email_sel, pwd_sel in [
+        ('input[placeholder*="email" i]',    'input[placeholder*="password" i]'),
+        ('input[name="Username"]',            'input[name="Password"]'),
+        ('input[autocomplete="username"]',    'input[autocomplete*="password"]'),
+        ('#LoginSimple-Username',             '#LoginSimple-Password'),
+    ]:
+        try:
+            await page.locator(email_sel).first.fill(EMAIL, force=True, timeout=5000)
+            await page.locator(pwd_sel).first.fill(PASSWORD, force=True, timeout=5000)
+            log("  ✓ Credentials filled")
+            filled = True
+            break
+        except Exception:
+            continue
+
+    if not filled:
+        log("  ❌  Could not fill credentials. Saving screenshot.")
+        await page.screenshot(path=str(DATA_DIR / "debug_no_fields.png"))
+        return False
+
+    if headless:
+        try:
+            for btn_sel in ['button[type="submit"]', 'input[type="submit"]',
+                            'button:has-text("Sign In")', 'button:has-text("Login")']:
+                try:
+                    await page.locator(btn_sel).first.click(force=True, timeout=3000)
+                    break
+                except Exception:
+                    continue
+            await page.wait_for_url(is_account_page, timeout=15000)
+        except PWTimeout:
+            log("  ❌  Headless login failed (likely CAPTCHA or security question).")
+            log("      Run with --login to complete it manually: python fetch_orca.py --login")
+            return False
+    else:
+        print()
+        print("  ┌──────────────────────────────────────────────────────────┐")
+        print("  │  Credentials filled. Complete ALL steps in the browser:  │")
+        print("  │                                                          │")
+        print("  │   1. Check the reCAPTCHA box                             │")
+        print("  │   2. Click SIGN IN                                       │")
+        print("  │   3. Answer any security question                        │")
+        print("  │      (check 'Remember this device' before submitting)    │")
+        print("  │                                                          │")
+        print("  │  Script will continue automatically once you reach       │")
+        print("  │  your ORCA account page. Waiting up to 5 minutes…        │")
+        print("  └──────────────────────────────────────────────────────────┘")
+        print()
+        try:
+            await page.wait_for_url(is_account_page, timeout=300000)
+        except PWTimeout:
+            log("  ❌  Timed out. Please re-run and complete login within 5 minutes.")
+            return False
+
+    log("  ✓ Fully logged in!")
+    await save_session(context)
+    return True
+
+
+def is_account_page(url: str) -> bool:
+    """True once the user has passed all login/security steps and reached the account area."""
+    return (
+        "customeraccount" in url
+        and "sign-in" not in url
+        and "login" not in url.lower()
+        and "security" not in url.lower()
+        and "device" not in url.lower()
+    )
+
+# ── Find and download CSV ─────────────────────────────────────────────────────
+
+async def _export_nth_card(page, context, index: int) -> tuple[str, Path] | tuple[None, None]:
+    """
+    On the already-loaded my-cards page, click the nth "Manage this card" button,
+    then Card Activity, then Download CSV. Returns (card_name, tmp_path) or (None, None).
+    Each call reloads the page first to reset DOM state.
+    """
+    CARDS_URL = "https://www.myorca.com/customeraccount/my-cards/"
+
+    log(f"  → Reloading cards page for card index {index}…")
+    await page.goto(CARDS_URL, wait_until="networkidle", timeout=20000)
+    if index == 0:
+        await page.screenshot(path=str(DATA_DIR / "debug_01_cards.png"))
+
+    # Grab the card name from the nth card panel heading before clicking anything
+    card_name = f"Card {index + 1}"
+    try:
+        headings = await page.locator(
+            'h2:not(:has-text("My ORCA")), h3, [class*="card-nickname"], [class*="card-name"]'
+        ).all()
+        visible_headings = []
+        for h in headings:
+            txt = (await h.inner_text()).strip()
+            if txt and not any(skip in txt.lower() for skip in
+                               ['my orca', 'welcome', 'notification', 'order', 'payment', 'account', 'help']):
+                visible_headings.append(txt)
+        if index < len(visible_headings):
+            card_name = visible_headings[index]
+    except Exception:
+        pass
+
+    # Click the nth "Manage this card" button
+    MANAGE_SEL = 'button:has-text("Manage this card"), a:has-text("Manage this card"), button:has-text("Manage")'
+    manage_btns = page.locator(MANAGE_SEL)
+    count = await manage_btns.count()
+    if count == 0:
+        log("    ⚠️  No 'Manage this card' buttons found on page.")
+        return None, None
+    if index >= count:
+        log(f"    ⚠️  Only {count} 'Manage' button(s) found; index {index} out of range.")
+        return None, None
+
+    btn = manage_btns.nth(index)
+    log(f"    → Clicking 'Manage this card' (#{index}) for '{card_name}'…")
+    await btn.scroll_into_view_if_needed()
+    await btn.click()
+    await page.wait_for_timeout(800)
+
+    await page.screenshot(path=str(DATA_DIR / f"debug_02_manage_{index}.png"))
+
+    # Click "Card Activity" tab
+    activity_found = False
+    for sel in [
+        'a:has-text("Card Activity")',
+        'a:has-text("Card activity")',
+        'button:has-text("Card Activity")',
+        'a[href*="activity"]',
+        'a:has-text("Transaction history")',
+        'a:has-text("Transaction History")',
+        'a[href*="transaction"]',
+        'a:has-text("Activity")',
+    ]:
+        try:
+            el = page.locator(sel).first
+            if await el.count() > 0:
+                log(f"    → Opening Card Activity ({sel})…")
+                await el.click()
+                await page.wait_for_load_state("networkidle", timeout=15000)
+                activity_found = True
+                break
+        except Exception:
+            continue
+
+    if not activity_found:
+        await page.screenshot(path=str(DATA_DIR / f"debug_02_no_activity_{index}.png"))
+        log("    ⚠️  Could not find Card Activity tab.")
+        return None, None
+
+    # Wait for Download CSV and click
+    log("    → Waiting for Download CSV button…")
+    download_btn = page.locator(
+        'button:has-text("Download CSV"), a:has-text("Download CSV"), '
+        'button:has-text("DOWNLOAD CSV"), a:has-text("DOWNLOAD CSV")'
+    ).first
+    try:
+        await download_btn.wait_for(timeout=15000)
+        await download_btn.scroll_into_view_if_needed()
+        await page.wait_for_timeout(500)
+        await page.screenshot(path=str(DATA_DIR / f"debug_03_ready_{index}.png"))
+        log("    → Clicking Download CSV…")
+        async with page.expect_download(timeout=30000) as dl:
+            await download_btn.click()
+        download = await dl.value
+        tmp = DATA_DIR / f"_card_{index}_{download.suggested_filename}"
+        await download.save_as(str(tmp))
+        log(f"    ✓ Downloaded: {tmp.name} ({tmp.stat().st_size:,} bytes)")
+        return card_name, tmp
+    except PWTimeout:
+        await page.screenshot(path=str(DATA_DIR / f"debug_03_no_btn_{index}.png"))
+        log("    ⚠️  Download CSV button not found.")
+        return None, None
+
+
+async def download_csv(page, context) -> bool:
+    import csv
+
+    # First, load the my-cards page and count "Manage this card" buttons
+    CARDS_URL = "https://www.myorca.com/customeraccount/my-cards/"
+    log("  → Loading My Cards page…")
+    await page.goto(CARDS_URL, wait_until="networkidle", timeout=20000)
+
+    MANAGE_SEL = 'button:has-text("Manage this card"), a:has-text("Manage this card"), button:has-text("Manage")'
+    card_count = await page.locator(MANAGE_SEL).count()
+    log(f"  ✓ Found {card_count} card(s) on page")
+
+    if card_count == 0:
+        log("  ⚠️  No cards found. Taking screenshot and aborting.")
+        await page.screenshot(path=str(DATA_DIR / "debug_01_cards.png"))
+        return False
+
+    # Download each card's CSV (reload page between each to reset dropdown state)
+    downloads = []
+    for i in range(card_count):
+        name, path = await _export_nth_card(page, context, i)
+        if path:
+            downloads.append((name, path))
+
+    if not downloads:
+        log("  ❌  No CSVs downloaded. Check debug screenshots in data/")
+        return False
+
+    # Merge all CSVs (deduplicate by row content, sort by date)
+    output = DATA_DIR / "orca_trips.csv"
+    if output.exists():
+        shutil.copy2(output, DATA_DIR / f"orca_trips_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
+
+    all_rows = []
+    headers = None
+    seen_rows = set()
+
+    for name, path in downloads:
+        with open(path, newline='', encoding='utf-8-sig') as f:
+            reader = csv.DictReader(f)
+            if headers is None:
+                headers = reader.fieldnames or []
+            for row in reader:
+                key = tuple(row.values())
+                if key not in seen_rows:
+                    seen_rows.add(key)
+                    all_rows.append(row)
+        path.unlink()
+
+    date_keys = [k for k in (headers or []) if "date" in k.lower()]
+    if date_keys:
+        all_rows.sort(key=lambda r: r.get(date_keys[0], ""), reverse=True)
+
+    with open(output, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=headers or [])
+        writer.writeheader()
+        writer.writerows(all_rows)
+
+    log(f"  ✓ Merged {len(all_rows)} transactions from {len(downloads)} card(s) → {output}")
+    return True
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+async def run(force_login: bool = False, headless: bool = True):
+    log(f"Starting ORCA fetch (headless={headless}, force_login={force_login})…")
+
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(
+            headless=headless,
+            slow_mo=50 if not headless else 0
+        )
+        context = await browser.new_context(accept_downloads=True)
+        page = await context.new_page()
+
+        # Try saved session first (unless --login flag)
+        logged_in = False
+        if not force_login:
+            loaded = await load_session(context)
+            if loaded:
+                log("  → Checking if session is still valid…")
+                logged_in = await check_logged_in(page)
+                if logged_in:
+                    log("  ✓ Session valid — skipping login")
+                else:
+                    log("  → Session expired, need to log in again")
+                    COOKIE_FILE.unlink(missing_ok=True)
+
+        if not logged_in:
+            logged_in = await login(page, context, headless=headless)
+
+        if not logged_in:
+            await browser.close()
+            return False
+
+        success = await download_csv(page, context)
+        await browser.close()
+        return success
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--login",   action="store_true", help="Force fresh login (solve CAPTCHA again)")
+    parser.add_argument("--headless",action="store_true", help="Force headless mode")
+    args = parser.parse_args()
+
+    # First run or --login: use headed browser so user can solve CAPTCHA
+    # Subsequent runs: headless (session cookie handles auth)
+    headless = args.headless or (not args.login and COOKIE_FILE.exists())
+
+    success = asyncio.run(run(force_login=args.login, headless=headless))
+
+    if success:
+        log("✅  Done! data/orca_trips.csv is up to date.")
+    else:
+        log("❌  Failed. See logs and debug screenshots in data/")
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()

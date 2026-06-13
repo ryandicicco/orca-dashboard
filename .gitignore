@@ -1,0 +1,22 @@
+# Secrets
+.env
+
+# Browser automation state
+data/browser_profile/
+data/session_cookies.json
+data/session.json
+
+# Debug screenshots
+data/debug_*.png
+
+# Logs
+data/*.log
+data/launchd.log
+
+# Old CSV backups (keep only the current one)
+data/orca_trips_*.csv
+data/lime_trips_*.csv
+
+# Python
+__pycache__/
+*.pyc
