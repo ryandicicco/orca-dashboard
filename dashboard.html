@@ -10,10 +10,46 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg-base:       #0f172a;
+      --bg-surface:    #1e293b;
+      --bg-raised:     #263548;
+      --border:        #334155;
+      --text:          #e2e8f0;
+      --text-bright:   #f1f5f9;
+      --text-muted:    #94a3b8;
+      --text-dim:      #64748b;
+      --text-dimmer:   #475569;
+      --accent:        #00a88f;
+      --accent-lime:   #84cc16;
+      --accent-lime-fg:#0f172a;
+      --overlay-bg:    rgba(15,23,42,.92);
+      --shadow:        rgba(0,0,0,.5);
+      --grid-line:     #1f2a3c;
+    }
+    [data-theme="light"] {
+      --bg-base:       #f1f5f9;
+      --bg-surface:    #ffffff;
+      --bg-raised:     #f8fafc;
+      --border:        #e2e8f0;
+      --text:          #1e293b;
+      --text-bright:   #0f172a;
+      --text-muted:    #475569;
+      --text-dim:      #64748b;
+      --text-dimmer:   #94a3b8;
+      --accent:        #007a68;
+      --accent-lime:   #4d7c0f;
+      --accent-lime-fg:#ffffff;
+      --overlay-bg:    rgba(241,245,249,.95);
+      --shadow:        rgba(0,0,0,.12);
+      --grid-line:     #e2e8f0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: #0f172a;
-      color: #e2e8f0;
+      background: var(--bg-base);
+      color: var(--text);
       height: 100vh;
       display: flex;
       flex-direction: column;
@@ -22,23 +58,29 @@
 
     /* ── Header ── */
     header {
-      background: #1e293b;
+      background: var(--bg-surface);
       padding: 10px 16px;
       display: flex;
       align-items: center;
       gap: 14px;
-      border-bottom: 1px solid #334155;
+      border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
-    header h1 { font-size: 17px; font-weight: 700; color: #00a88f; white-space: nowrap; }
-    .header-meta { font-size: 11px; color: #64748b; }
+    header h1 { font-size: 17px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+    .header-meta { font-size: 11px; color: var(--text-dim); }
     .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
     .btn {
       padding: 5px 11px; border-radius: 6px; font-size: 12px;
       cursor: pointer; border: none; font-weight: 500; transition: all 0.15s;
     }
-    .btn-secondary { background: #334155; color: #e2e8f0; }
-    .btn-secondary:hover { background: #475569; }
+    .btn-secondary { background: var(--border); color: var(--text); }
+    .btn-secondary:hover { background: var(--text-dimmer); color: var(--text-bright); }
+    .btn-theme {
+      padding: 5px 9px; border-radius: 6px; font-size: 14px; line-height: 1;
+      cursor: pointer; border: 1px solid var(--border); background: var(--bg-base);
+      transition: all 0.15s;
+    }
+    .btn-theme:hover { background: var(--border); }
 
     select.btn { appearance: none; padding-right: 24px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2364748b'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
 
@@ -47,82 +89,82 @@
       padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
       cursor: pointer; border: 2px solid; transition: all 0.15s;
     }
-    .toggle-btn.orca { border-color: #00a88f; color: #00a88f; background: transparent; }
-    .toggle-btn.orca.active { background: #00a88f; color: white; }
-    .toggle-btn.lime { border-color: #84cc16; color: #84cc16; background: transparent; }
-    .toggle-btn.lime.active { background: #84cc16; color: #0f172a; }
+    .toggle-btn.orca { border-color: var(--accent); color: var(--accent); background: transparent; }
+    .toggle-btn.orca.active { background: var(--accent); color: white; }
+    .toggle-btn.lime { border-color: var(--accent-lime); color: var(--accent-lime); background: transparent; }
+    .toggle-btn.lime.active { background: var(--accent-lime); color: var(--accent-lime-fg); }
 
     /* ── Layout ── */
     .main { display: flex; flex: 1; overflow: hidden; }
 
     /* ── Sidebar ── */
     .sidebar {
-      width: 260px; background: #1e293b; border-right: 1px solid #334155;
+      width: 260px; background: var(--bg-surface); border-right: 1px solid var(--border);
       display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0;
     }
-    .sidebar-section { padding: 14px; border-bottom: 1px solid #1e293b80; }
-    .sidebar-section + .sidebar-section { border-top: 1px solid #334155; }
+    .sidebar-section { padding: 14px; }
+    .sidebar-section + .sidebar-section { border-top: 1px solid var(--border); }
     .sidebar-label {
-      font-size: 10px; font-weight: 700; color: #475569;
+      font-size: 10px; font-weight: 700; color: var(--text-dimmer);
       text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px;
     }
 
     /* KPI cards */
     .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
     .kpi-card {
-      background: #0f172a; border-radius: 7px; padding: 9px;
-      border: 1px solid #334155;
+      background: var(--bg-base); border-radius: 7px; padding: 9px;
+      border: 1px solid var(--border);
     }
-    .kpi-lbl { font-size: 9px; color: #475569; text-transform: uppercase; letter-spacing: 0.06em; }
-    .kpi-val { font-size: 20px; font-weight: 700; color: #f1f5f9; margin-top: 1px; line-height: 1.1; }
-    .kpi-sub { font-size: 9px; color: #00a88f; margin-top: 2px; }
+    .kpi-lbl { font-size: 9px; color: var(--text-dimmer); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-val { font-size: 20px; font-weight: 700; color: var(--text-bright); margin-top: 1px; line-height: 1.1; }
+    .kpi-sub { font-size: 9px; color: var(--accent); margin-top: 2px; }
 
     /* Upload zones */
     .upload-zone {
-      border: 2px dashed #334155; border-radius: 7px; padding: 12px;
+      border: 2px dashed var(--border); border-radius: 7px; padding: 12px;
       text-align: center; cursor: pointer; transition: all 0.15s;
       position: relative; margin-bottom: 7px;
     }
-    .upload-zone:hover, .upload-zone.drag-over { border-color: #00a88f; background: rgba(0,168,143,.05); }
-    .upload-zone.lime:hover, .upload-zone.lime.drag-over { border-color: #84cc16; background: rgba(132,204,22,.05); }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(0,168,143,.05); }
+    .upload-zone.lime:hover, .upload-zone.lime.drag-over { border-color: var(--accent-lime); background: rgba(132,204,22,.05); }
     .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
     .upload-zone .uz-icon { font-size: 18px; }
-    .upload-zone .uz-label { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-    .upload-zone .uz-sub { font-size: 10px; color: #475569; }
+    .upload-zone .uz-label { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .upload-zone .uz-sub { font-size: 10px; color: var(--text-dimmer); }
     .upload-status {
       font-size: 10px; padding: 4px 8px; border-radius: 4px;
-      background: rgba(0,168,143,.1); color: #00a88f; margin-bottom: 5px; display: none;
+      background: rgba(0,168,143,.1); color: var(--accent); margin-bottom: 5px; display: none;
     }
     .upload-status.visible { display: block; }
-    .upload-status.lime { background: rgba(132,204,22,.1); color: #84cc16; }
+    .upload-status.lime { background: rgba(132,204,22,.1); color: var(--accent-lime); }
 
     /* Date filter */
     .date-inputs { display: flex; flex-direction: column; gap: 5px; }
-    .date-inputs label { font-size: 10px; color: #64748b; margin-bottom: 1px; display: block; }
+    .date-inputs label { font-size: 10px; color: var(--text-dim); margin-bottom: 1px; display: block; }
     .date-inputs input {
-      background: #0f172a; border: 1px solid #334155; border-radius: 5px;
-      padding: 5px 8px; color: #e2e8f0; font-size: 11px; width: 100%;
+      background: var(--bg-base); border: 1px solid var(--border); border-radius: 5px;
+      padding: 5px 8px; color: var(--text); font-size: 11px; width: 100%;
     }
 
     /* Agency list */
     .agency-list { display: flex; flex-direction: column; gap: 5px; max-height: 160px; overflow-y: auto; }
     .agency-item {
       display: flex; align-items: center; gap: 7px;
-      font-size: 11px; color: #94a3b8; cursor: pointer; user-select: none;
+      font-size: 11px; color: var(--text-muted); cursor: pointer; user-select: none;
     }
-    .agency-item input[type="checkbox"] { accent-color: #00a88f; width: 13px; height: 13px; flex-shrink: 0; }
+    .agency-item input[type="checkbox"] { accent-color: var(--accent); width: 13px; height: 13px; flex-shrink: 0; }
     .agency-count {
-      margin-left: auto; font-size: 10px; background: #334155;
-      padding: 1px 5px; border-radius: 8px; color: #64748b; flex-shrink: 0;
+      margin-left: auto; font-size: 10px; background: var(--border);
+      padding: 1px 5px; border-radius: 8px; color: var(--text-dim); flex-shrink: 0;
     }
 
     /* Top routes */
     .route-bar-item { margin-bottom: 7px; }
     .route-bar-label { display: flex; justify-content: space-between; margin-bottom: 2px; }
-    .route-name { font-size: 10px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-    .route-count { font-size: 10px; color: #64748b; flex-shrink: 0; }
-    .route-bar-track { height: 3px; background: #0f172a; border-radius: 2px; }
-    .route-bar-fill { height: 100%; background: #00a88f; border-radius: 2px; transition: width 0.3s; }
+    .route-name { font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+    .route-count { font-size: 10px; color: var(--text-dim); flex-shrink: 0; }
+    .route-bar-track { height: 3px; background: var(--bg-base); border-radius: 2px; }
+    .route-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; }
 
     /* ── Content ── */
     .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
@@ -131,19 +173,19 @@
 
     .empty-overlay {
       position: absolute; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; background: rgba(15,23,42,.92);
+      align-items: center; justify-content: center; background: var(--overlay-bg);
       z-index: 1000; gap: 6px; pointer-events: none;
     }
     .empty-overlay.hidden { display: none; }
     .empty-overlay .eo-icon { font-size: 44px; }
-    .empty-overlay h2 { font-size: 15px; color: #94a3b8; }
-    .empty-overlay p { font-size: 12px; color: #475569; }
+    .empty-overlay h2 { font-size: 15px; color: var(--text-muted); }
+    .empty-overlay p { font-size: 12px; color: var(--text-dimmer); }
 
     /* Geocoding progress */
     #geocodeProgress {
       position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
-      background: #1e293b; border: 1px solid #334155; border-radius: 20px;
-      padding: 5px 14px; font-size: 11px; color: #00a88f; z-index: 500;
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px;
+      padding: 5px 14px; font-size: 11px; color: var(--accent); z-index: 500;
       display: none; white-space: nowrap;
     }
     #geocodeProgress.visible { display: block; }
@@ -151,34 +193,34 @@
     /* ── Charts row ── */
     .charts-row {
       height: 185px; display: flex; gap: 0;
-      border-top: 1px solid #334155; flex-shrink: 0;
+      border-top: 1px solid var(--border); flex-shrink: 0;
     }
     .chart-panel {
-      flex: 1; background: #1e293b; padding: 10px 12px;
+      flex: 1; background: var(--bg-surface); padding: 10px 12px;
       display: flex; flex-direction: column; min-width: 0;
-      border-right: 1px solid #334155;
+      border-right: 1px solid var(--border);
     }
     .chart-panel:last-child { border-right: none; }
     .chart-title {
-      font-size: 10px; font-weight: 700; color: #475569;
+      font-size: 10px; font-weight: 700; color: var(--text-dimmer);
       text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; flex-shrink: 0;
     }
     .chart-wrap { flex: 1; position: relative; min-height: 0; }
     .chart-wrap canvas { position: absolute; inset: 0; }
 
-    /* Leaflet popup dark theme */
+    /* Leaflet popup */
     .leaflet-popup-content-wrapper {
-      background: #1e293b !important; border: 1px solid #334155 !important;
-      color: #e2e8f0 !important; border-radius: 8px !important; box-shadow: 0 4px 20px rgba(0,0,0,.5) !important;
+      background: var(--bg-surface) !important; border: 1px solid var(--border) !important;
+      color: var(--text) !important; border-radius: 8px !important; box-shadow: 0 4px 20px var(--shadow) !important;
     }
-    .leaflet-popup-tip { background: #1e293b !important; }
-    .popup-title { font-weight: 700; font-size: 12px; margin-bottom: 5px; color: #f1f5f9; }
-    .popup-row { font-size: 11px; color: #64748b; margin-bottom: 2px; }
-    .popup-row span { color: #e2e8f0; font-weight: 500; }
+    .leaflet-popup-tip { background: var(--bg-surface) !important; }
+    .popup-title { font-weight: 700; font-size: 12px; margin-bottom: 5px; color: var(--text-bright); }
+    .popup-row { font-size: 11px; color: var(--text-dim); margin-bottom: 2px; }
+    .popup-row span { color: var(--text); font-weight: 500; }
 
     ::-webkit-scrollbar { width: 3px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
   </style>
 </head>
 <body>
@@ -200,6 +242,7 @@
       <option value="90">Last 90 days</option>
       <option value="365">Last year</option>
     </select>
+    <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode">🌙</button>
     <button class="btn btn-secondary" onclick="clearData()">Clear data</button>
   </div>
 </header>
@@ -376,11 +419,38 @@ const STOPS = {
   "edmonds station": [47.8117,-122.3837],
   "mukilteo station": [47.9482,-122.3028],
   "everett station": [47.9786,-122.1972],
-  // Ferry
+  // Ferry terminals — WSF (many naming variations in ORCA data)
   "seattle ferry terminal": [47.6025,-122.3393],
+  "seattle/colman dock": [47.6025,-122.3393],
+  "colman dock": [47.6025,-122.3393],
+  "pier 52": [47.6025,-122.3393],
+  "seattle terminal": [47.6025,-122.3393],
   "bremerton ferry terminal": [47.5659,-122.6272],
+  "bremerton terminal": [47.5659,-122.6272],
+  "bremerton": [47.5659,-122.6272],
   "bainbridge island ferry terminal": [47.6237,-122.5108],
+  "bainbridge island terminal": [47.6237,-122.5108],
+  "winslow terminal": [47.6237,-122.5108],
+  "bainbridge island": [47.6237,-122.5108],
+  "kingston ferry terminal": [47.7958,-122.4960],
+  "kingston terminal": [47.7958,-122.4960],
+  "kingston": [47.7958,-122.4960],
+  "edmonds ferry terminal": [47.8098,-122.3873],
+  "edmonds terminal": [47.8098,-122.3873],
   "fauntleroy ferry terminal": [47.5239,-122.3898],
+  "fauntleroy terminal": [47.5239,-122.3898],
+  "fauntleroy": [47.5239,-122.3898],
+  "southworth ferry terminal": [47.5116,-122.5025],
+  "southworth terminal": [47.5116,-122.5025],
+  "vashon island ferry terminal": [47.5085,-122.4645],
+  "vashon terminal": [47.5085,-122.4645],
+  "point defiance ferry terminal": [47.3060,-122.5228],
+  "point defiance terminal": [47.3060,-122.5228],
+  "steilacoom terminal": [47.1718,-122.6010],
+  "mukilteo ferry terminal": [47.9489,-122.3044],
+  "mukilteo terminal": [47.9489,-122.3044],
+  "clinton ferry terminal": [47.9759,-122.3522],
+  "clinton terminal": [47.9759,-122.3522],
   // Streetcar
   "westlake hub": [47.6114,-122.3374],
   "south lake union": [47.6209,-122.3385],
@@ -403,43 +473,88 @@ function normStop(s) {
 // ═══════════════════════════════════════════════════════
 window.addEventListener('DOMContentLoaded', async () => {
   initMap();
+  initTheme();
   loadGeocodeCache();
   loadLocalStorage();
   setupDragDrop();
 
   if (window.location.protocol !== 'file:') {
     document.getElementById('serverNote').style.display = 'block';
+    const dbg = document.getElementById('serverNote');
     try {
-      // On GitHub Pages pull from raw GitHub; on localhost use the local server
       const isGitHub = window.location.hostname.endsWith('github.io');
-      const ghUser   = window.location.hostname.replace('.github.io', '');
-      const parts    = window.location.pathname.split('/').filter(Boolean);
-      const ghRepo   = parts[0];
-      const ghBase   = isGitHub
-        ? `https://raw.githubusercontent.com/${ghUser}/${ghRepo}/main/data`
-        : '';
-      const orcaUrl  = isGitHub ? `${ghBase}/orca_trips.csv` : '/data/orca';
-      const limeUrl  = isGitHub ? `${ghBase}/lime_trips.csv` : '/data/lime';
+      // Hardcoded for this repo; falls back to local server
+      const orcaUrl = isGitHub
+        ? 'https://raw.githubusercontent.com/ryandicicco/orca-dashboard/main/data/orca_trips.csv'
+        : '/data/orca';
+      const limeUrl = isGitHub
+        ? 'https://raw.githubusercontent.com/ryandicicco/orca-dashboard/main/data/lime_trips.csv'
+        : '/data/lime';
+
+      dbg.textContent = `Fetching data…`;
       const [or, lr] = await Promise.all([
-        fetch(orcaUrl).catch(()=>null),
+        fetch(orcaUrl).catch(e => { dbg.textContent = `Fetch error: ${e}`; return null; }),
         fetch(limeUrl).catch(()=>null)
       ]);
-      if (or?.ok) { const t = await or.text(); if (t.trim()) await processOrca(t, true); }
+      dbg.textContent = `Fetch status: ORCA=${or?.status ?? 'null'}, Lime=${lr?.status ?? 'null'}`;
+      if (or?.ok) {
+        const t = await or.text();
+        dbg.textContent = `CSV loaded (${t.length} chars), parsing…`;
+        if (t.trim()) await processOrca(t, true);
+        dbg.textContent = `✓ Auto-loaded from GitHub`;
+      } else {
+        dbg.textContent = `⚠️ ORCA CSV not found (status ${or?.status})`;
+      }
       if (lr?.ok) { const t = await lr.text(); if (t.trim()) await processLime(t, true); }
-    } catch(e) { console.log('Server load skipped:', e); }
+    } catch(e) {
+      dbg.textContent = `Error: ${e.message}`;
+      console.error('Data load error:', e);
+    }
   }
 });
 
 // ═══════════════════════════════════════════════════════
+//  THEME
+// ═══════════════════════════════════════════════════════
+function initTheme() {
+  const saved = localStorage.getItem('td_theme') || 'dark';
+  applyTheme(saved);
+}
+
+function applyTheme(theme) {
+  const light = theme === 'light';
+  document.documentElement.setAttribute('data-theme', light ? 'light' : '');
+  document.getElementById('themeToggle').textContent = light ? '☀️' : '🌙';
+  localStorage.setItem('td_theme', theme);
+  setMapTheme(light);
+  renderCharts();
+}
+
+function toggleTheme() {
+  const current = localStorage.getItem('td_theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// ═══════════════════════════════════════════════════════
 //  MAP
 // ═══════════════════════════════════════════════════════
+let tileLayer = null;
 function initMap() {
   map = L.map('map', { center: [47.608, -122.335], zoom: 12, zoomControl: true });
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     attribution: '&copy; OpenStreetMap &copy; CartoDB', maxZoom: 19
   }).addTo(map);
   orcaLayer = L.layerGroup().addTo(map);
   limeLayer = L.layerGroup().addTo(map);
+}
+
+function setMapTheme(light) {
+  if (!map || !tileLayer) return;
+  map.removeLayer(tileLayer);
+  const url = light
+    ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
+    : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+  tileLayer = L.tileLayer(url, { attribution: '&copy; OpenStreetMap &copy; CartoDB', maxZoom: 19 }).addTo(map);
 }
 
 function renderMap() {
@@ -867,12 +982,15 @@ function set(id, val) { document.getElementById(id).textContent = val; }
 // ═══════════════════════════════════════════════════════
 //  CHARTS
 // ═══════════════════════════════════════════════════════
-const CTIP = {
-  backgroundColor: '#1e293b', borderColor: '#334155', borderWidth: 1,
-  titleColor: '#f1f5f9', bodyColor: '#94a3b8', padding: 8
-};
-const CTICK = { color:'#475569', font:{ size:9 } };
-const CGRID = { color:'#1f2a3c' };
+function getCSSVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+function CTIP() { return {
+  backgroundColor: getCSSVar('--bg-surface'), borderColor: getCSSVar('--border'), borderWidth: 1,
+  titleColor: getCSSVar('--text-bright'), bodyColor: getCSSVar('--text-muted'), padding: 8
+}; }
+function CTICK() { return { color: getCSSVar('--text-dimmer'), font: { size: 9 } }; }
+function CGRID() { return { color: getCSSVar('--grid-line') }; }
 
 function destroyChart(id) { if(charts[id]){charts[id].destroy();delete charts[id];} }
 
@@ -911,8 +1029,8 @@ function renderSpendChart() {
     },
     options: {
       responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{display:true,labels:{color:'#475569',font:{size:9},boxWidth:8,padding:6}}, tooltip:{...CTIP,callbacks:{label:c=>' $'+c.raw.toFixed(2)}} },
-      scales:{ x:{ticks:CTICK,grid:CGRID}, y:{ticks:{...CTICK,callback:v=>'$'+v},grid:CGRID} }
+      plugins:{ legend:{display:true,labels:{color:getCSSVar('--text-dimmer'),font:{size:9},boxWidth:8,padding:6}}, tooltip:{...CTIP(),callbacks:{label:c=>' $'+c.raw.toFixed(2)}} },
+      scales:{ x:{ticks:CTICK(),grid:CGRID()}, y:{ticks:{...CTICK(),callback:v=>'$'+v},grid:CGRID()} }
     }
   });
 }
@@ -940,8 +1058,8 @@ function renderAgencyChart() {
     },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{display:false}, tooltip:CTIP },
-      scales:{ x:{ticks:CTICK,grid:CGRID}, y:{ticks:CTICK,grid:{display:false}} }
+      plugins:{ legend:{display:false}, tooltip:CTIP() },
+      scales:{ x:{ticks:CTICK(),grid:CGRID()}, y:{ticks:CTICK(),grid:{display:false}} }
     }
   });
 }
@@ -964,8 +1082,8 @@ function renderDowChart() {
     },
     options:{
       responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{display:true,labels:{color:'#475569',font:{size:9},boxWidth:8,padding:6}}, tooltip:CTIP },
-      scales:{ x:{ticks:CTICK,grid:CGRID}, y:{ticks:CTICK,grid:CGRID} }
+      plugins:{ legend:{display:true,labels:{color:getCSSVar('--text-dimmer'),font:{size:9},boxWidth:8,padding:6}}, tooltip:CTIP() },
+      scales:{ x:{ticks:CTICK(),grid:CGRID()}, y:{ticks:CTICK(),grid:CGRID()} }
     }
   });
 }
@@ -987,13 +1105,13 @@ function renderModeChart() {
     type:'doughnut',
     data:{
       labels:sorted.map(([m])=>m),
-      datasets:[{ data:sorted.map(([,c])=>c), backgroundColor:pal.slice(0,sorted.length), borderColor:'#1e293b', borderWidth:2 }]
+      datasets:[{ data:sorted.map(([,c])=>c), backgroundColor:pal.slice(0,sorted.length), borderColor:getCSSVar('--bg-surface'), borderWidth:2 }]
     },
     options:{
       responsive:true, maintainAspectRatio:false,
       plugins:{
-        legend:{ display:true, position:'right', labels:{color:'#64748b',font:{size:9},boxWidth:9,padding:5} },
-        tooltip:CTIP
+        legend:{ display:true, position:'right', labels:{color:getCSSVar('--text-dim'),font:{size:9},boxWidth:9,padding:5} },
+        tooltip:CTIP()
       }
     }
   });
