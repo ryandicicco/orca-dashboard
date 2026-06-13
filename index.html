@@ -409,24 +409,36 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   if (window.location.protocol !== 'file:') {
     document.getElementById('serverNote').style.display = 'block';
+    const dbg = document.getElementById('serverNote');
     try {
-      // On GitHub Pages pull from raw GitHub; on localhost use the local server
       const isGitHub = window.location.hostname.endsWith('github.io');
-      const ghUser   = window.location.hostname.replace('.github.io', '');
-      const parts    = window.location.pathname.split('/').filter(Boolean);
-      const ghRepo   = parts[0];
-      const ghBase   = isGitHub
-        ? `https://raw.githubusercontent.com/${ghUser}/${ghRepo}/main/data`
-        : '';
-      const orcaUrl  = isGitHub ? `${ghBase}/orca_trips.csv` : '/data/orca';
-      const limeUrl  = isGitHub ? `${ghBase}/lime_trips.csv` : '/data/lime';
+      // Hardcoded for this repo; falls back to local server
+      const orcaUrl = isGitHub
+        ? 'https://raw.githubusercontent.com/ryandicicco/orca-dashboard/main/data/orca_trips.csv'
+        : '/data/orca';
+      const limeUrl = isGitHub
+        ? 'https://raw.githubusercontent.com/ryandicicco/orca-dashboard/main/data/lime_trips.csv'
+        : '/data/lime';
+
+      dbg.textContent = `Fetching data…`;
       const [or, lr] = await Promise.all([
-        fetch(orcaUrl).catch(()=>null),
+        fetch(orcaUrl).catch(e => { dbg.textContent = `Fetch error: ${e}`; return null; }),
         fetch(limeUrl).catch(()=>null)
       ]);
-      if (or?.ok) { const t = await or.text(); if (t.trim()) await processOrca(t, true); }
+      dbg.textContent = `Fetch status: ORCA=${or?.status ?? 'null'}, Lime=${lr?.status ?? 'null'}`;
+      if (or?.ok) {
+        const t = await or.text();
+        dbg.textContent = `CSV loaded (${t.length} chars), parsing…`;
+        if (t.trim()) await processOrca(t, true);
+        dbg.textContent = `✓ Auto-loaded from GitHub`;
+      } else {
+        dbg.textContent = `⚠️ ORCA CSV not found (status ${or?.status})`;
+      }
       if (lr?.ok) { const t = await lr.text(); if (t.trim()) await processLime(t, true); }
-    } catch(e) { console.log('Server load skipped:', e); }
+    } catch(e) {
+      dbg.textContent = `Error: ${e.message}`;
+      console.error('Data load error:', e);
+    }
   }
 });
 
